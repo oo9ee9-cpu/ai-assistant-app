@@ -182,18 +182,43 @@ void OpenGLES3Renderer::DragGizmoAxis(int axis,float dx,float dy){
  engine_->DragSelectedAxis(axis,amount);
 }
 void OpenGLES3Renderer::DrawLines(const Mat4&vp){
- std::vector<float> data;
- auto line=[&](Vec3 a,Vec3 b,Vec3 c){for(Vec3 p:{a,b})data.insert(data.end(),{p.x,p.y,p.z,c.x,c.y,c.z});};
- const bool texturedScene=std::any_of(pbr_.begin(),pbr_.end(),[](const auto& item){return item.second.albedo!=0;});if(!texturedScene)for(int i=-20;i<=20;++i){float q=float(i);Vec3 c=i==0?Vec3{.3f,.4f,.5f}:Vec3{.15f,.21f,.28f};line({q,0,-20},{q,0,20},c);line({-20,0,q},{20,0,q},c);}
+ std::vector<float> gridData,overlayData;
+ auto appendLine=[](std::vector<float>&data,Vec3 a,Vec3 b,Vec3 c){for(Vec3 p:{a,b})data.insert(data.end(),{p.x,p.y,p.z,c.x,c.y,c.z});};
+ const bool hasWorldGround=std::any_of(scene_->Entities().begin(),scene_->Entities().end(),[](const Entity&e){
+  if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)return false;
+  const float sx=std::fabs(e.transform.scale.x),sy=std::fabs(e.transform.scale.y),sz=std::fabs(e.transform.scale.z);
+  return std::max(sx,sz)>=4.0f&&sy>0.0f&&std::max(sx,sz)>=sy*4.0f;
+ });
+ const bool texturedScene=std::any_of(pbr_.begin(),pbr_.end(),[](const auto&item){return item.second.albedo!=0;});
+ // The editor grid is only a fallback when no actual world floor exists.
+ // It is depth-tested so it can never be drawn over a floor's material.
+ if(!hasWorldGround&&!texturedScene){
+  for(int i=-20;i<=20;++i){const float q=static_cast<float>(i);const Vec3 c=i==0?Vec3{.3f,.4f,.5f}:Vec3{.15f,.21f,.28f};
+   appendLine(gridData,{q,.012f,-20},{q,.012f,20},c);
+   appendLine(gridData,{-20,.012f,q},{20,.012f,q},c);
+  }
+ }
  const Entity*e=scene_->Find(engine_->Selected());const Vec3 o=e?e->transform.position:Vec3{};
- line(o,o+Vec3{1.5f,0,0},{1,.12f,.12f});line(o,o+Vec3{0,1.5f,0},{.12f,1,.2f});line(o,o+Vec3{0,0,1.5f},{.15f,.45f,1});
- line({-3,2,-3},{-2.5f,2,-3},{1,.75f,.15f});line({-3,2,-3},{-3,2.5f,-3},{1,.75f,.15f});
+ appendLine(overlayData,o,o+Vec3{1.5f,0,0},{1,.12f,.12f});
+ appendLine(overlayData,o,o+Vec3{0,1.5f,0},{.12f,1,.2f});
+ appendLine(overlayData,o,o+Vec3{0,0,1.5f},{.15f,.45f,1});
+ appendLine(overlayData,{-3,2,-3},{-2.5f,2,-3},{1,.75f,.15f});
+ appendLine(overlayData,{-3,2,-3},{-3,2.5f,-3},{1,.75f,.15f});
  GLuint va=0,vb=0;glGenVertexArrays(1,&va);glGenBuffers(1,&vb);glBindVertexArray(va);glBindBuffer(GL_ARRAY_BUFFER,vb);
- glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(data.size()*sizeof(float)),data.data(),GL_STREAM_DRAW);
  glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),nullptr);
  glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),reinterpret_cast<void*>(3*sizeof(float)));
  glUseProgram(lineProgram_);glUniformMatrix4fv(lineMvp_,1,GL_FALSE,vp.m);
- glDisable(GL_DEPTH_TEST);glDrawArrays(GL_LINES,0,static_cast<GLsizei>(data.size()/6));glEnable(GL_DEPTH_TEST);
+ if(!gridData.empty()){
+  glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(gridData.size()*sizeof(float)),gridData.data(),GL_STREAM_DRAW);
+  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_FALSE);
+  glDrawArrays(GL_LINES,0,static_cast<GLsizei>(gridData.size()/6));
+ }
+ if(!overlayData.empty()){
+  glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(overlayData.size()*sizeof(float)),overlayData.data(),GL_STREAM_DRAW);
+  glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);
+  glDrawArrays(GL_LINES,0,static_cast<GLsizei>(overlayData.size()/6));
+ }
+ glDepthMask(GL_TRUE);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);
  glBindVertexArray(0);glDeleteBuffers(1,&vb);glDeleteVertexArrays(1,&va);
 }
 void OpenGLES3Renderer::RenderFrame(){
