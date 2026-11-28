@@ -56,19 +56,13 @@ void main(){
  vec3 F=f0+(1.0-f0)*pow(1.0-vh,5.0);
  vec3 spec=D*G*F/max(4.0*nv*max(nl,.001),.001);
  vec3 kd=(1.0-F)*(1.0-metal);
- spec=min(spec,ground?vec3(.045):vec3(.22));
+ spec=min(spec,ground?vec3(.025):vec3(.22));
  float aoFactor=ground?mix(.88,1.0,ao):mix(.82,1.0,ao);
- vec3 ambient=base.rgb*(ground?(.34+.24*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*aoFactor;
- vec3 direct=kd*base.rgb*nl*(ground?(.78):(.653));
+ vec3 ambient=base.rgb*(ground?(.42+.24*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*aoFactor;
+ vec3 direct=kd*base.rgb*nl*(ground?(.86):(.653));
  vec3 color=ambient+direct+spec*nl;
  color=color/(color+vec3(1.0));
- float distanceToCamera=length(uCameraPosition-vWorldPosition);
- float fogStart=ground?78.0:34.0;
- float fogEnd=ground?190.0:104.0;
- float fog=smoothstep(fogStart,fogEnd,distanceToCamera);
- vec3 fogColor=vec3(.34,.52,.68);
- float fogAmount=fog*(ground?.10:.24);
- color=mix(color,fogColor,fogAmount);
+ // Distance fog intentionally disabled for this diagnostic build.
  color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));
  if(uSelected==1)color=mix(color,vec3(.18,.72,1.0),.12);
  outColor=vec4(color,base.a);
