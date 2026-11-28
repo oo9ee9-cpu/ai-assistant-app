@@ -109,8 +109,10 @@ class MainActivity:Activity(){
   nativeResetScene();names.clear();ids.clear();names.add("Camera");names.add("Directional Light");nextId=1
   val entities=data.optJSONArray("entities")?:JSONArray()
   for(i in 0 until entities.length()){
-   val e=entities.getJSONObject(i);val kind=e.optInt("kind",0).coerceIn(0,3)
-   nativeAddEntity(kind);val id=nextId++;val n=e.optString("name","Object_"+id)
+   val e=entities.getJSONObject(i);val n=e.optString("name","Object_${nextId}")
+   // Migrate legacy Directional Light records that were serialized as Cube (kind 0).
+   val storedKind=e.optInt("kind",0).coerceIn(0,3);val kind=if(n.equals("Directional Light",true)||n.startsWith("Directional Light_",true))2 else storedKind
+   nativeAddEntity(kind);val id=nextId++
    names.add(n);ids[n]=id
    e.optString("assetPath").takeIf{it.isNotBlank()}?.let{modelByEntity[n]=it};e.optString("script").takeIf{it.isNotBlank()}?.let{scriptsByEntity[n]=it};e.optJSONObject("components")?.let{componentsByEntity[n]=it};e.optJSONObject("material")?.let{materialsByEntity[n]=it}
    nativeSetPosition(id,e.optDouble("x",0.0).toFloat(),e.optDouble("y",0.0).toFloat(),e.optDouble("z",0.0).toFloat())
@@ -125,7 +127,7 @@ class MainActivity:Activity(){
  private fun saveProject(){
   if(projectId.isEmpty())return
   val array=JSONArray()
-  for((name,id) in ids){val v=nativeGetTransform(id);val kind=when{ name.startsWith("Sphere")->1;name.startsWith("Point Light")->2;name.startsWith("Camera_")->3;else->0}
+  for((name,id) in ids){val v=nativeGetTransform(id);val kind=when{ name.startsWith("Sphere")->1;name.startsWith("Point Light")||name.equals("Directional Light",true)||name.startsWith("Directional Light_")->2;name.startsWith("Camera_")->3;else->0}
    val se=ProjectStore.entity(name,kind,v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9]>.5f,v[10],v[11],v[12],v[13]>.5f,v[14],v[15],v[16]);se.put("assetPath",modelByEntity[name]?:"").put("script",scriptsByEntity[name]?:"").put("components",componentsByEntity[name]?:JSONObject().put("Transform",true).put("Physics",true)).put("material",materialsByEntity[name]?:JSONObject().put("baseColor","#50BFD8").put("metallic",0.0).put("roughness",.72));array.put(se)
   }
   ProjectStore.save(this,projectId,projectName,projectTemplate,array)
@@ -187,7 +189,7 @@ class MainActivity:Activity(){
  private fun rebuildHierarchy(){hierarchy.removeAllViews();names.forEach{n->val row=label((if(n==selected)"◆ " else "◇ ")+n,11);row.setPadding(dp(7),dp(8),dp(2),dp(8));row.setBackgroundColor(if(n==selected)Color.rgb(35,62,77)else Color.TRANSPARENT);row.setOnClickListener{select(n)};hierarchy.addView(row)}}
  private fun editScript(){val n=selected;if(n.isBlank()||ids[n]==null)return;val e=EditText(this).apply{setText(scriptsByEntity[n]?:"// أوامر العنصر\\n// الحركة والتفاعل\\n");minLines=8;gravity=Gravity.TOP;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE};AlertDialog.Builder(this).setTitle("برمجة: $n").setView(e).setNeutralButton("نسخ",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();scriptsByEntity[n]=e.text.toString();saveProject()}.show().also{d->d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("script",e.text));toast("تم نسخ الكود")}}}
  private fun editComponentsMaterial(){val n=selected;if(n.isBlank()||ids[n]==null)return;val c=componentsByEntity[n]?:JSONObject();val m=materialsByEntity[n]?:JSONObject();val mesh=android.widget.CheckBox(this).apply{text="عرض المجسم";isChecked=c.optBoolean("MeshRenderer",modelByEntity.containsKey(n))};val phys=android.widget.CheckBox(this).apply{text="الفيزياء";isChecked=c.optBoolean("Physics",true)};val script=android.widget.CheckBox(this).apply{text="البرمجة";isChecked=c.optBoolean("Script",scriptsByEntity.containsKey(n))};val color=EditText(this).apply{hint="لون الخامة #RRGGBB";setText(m.optString("baseColor","#50BFD8"))};val metal=EditText(this).apply{hint="المعدنية 0..1";setText(m.optDouble("metallic",0.0).toString());inputType=8194};val rough=EditText(this).apply{hint="الخشونة 0..1";setText(m.optDouble("roughness",.72).toString());inputType=8194};val box=LinearLayout(this).apply{orientation=1;addView(mesh);addView(phys);addView(script);addView(color);addView(metal);addView(rough)};AlertDialog.Builder(this).setTitle("مكونات وخامة: $n").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();componentsByEntity[n]=JSONObject().put("Transform",true).put("MeshRenderer",mesh.isChecked).put("Physics",phys.isChecked).put("Script",script.isChecked);materialsByEntity[n]=JSONObject().put("baseColor",color.text.toString()).put("metallic",(metal.text.toString().toDoubleOrNull()?:0.0).coerceIn(0.0,1.0)).put("roughness",(rough.text.toString().toDoubleOrNull()?:.72).coerceIn(0.0,1.0));saveProject()}.show()}
- private fun refreshInspector(){val id=ids[selected]?:return;val v=nativeGetTransform(id);pos.text="الموقع X %.2f Y %.2f Z %.2f".format(v[0],v[1],v[2]);scale.text="الحجم X %.2f Y %.2f Z %.2f".format(v[3],v[4],v[5])}
+ private fun refreshInspector(){val id=ids[selected];if(id==null){pos.text=if(selected=="Directional Light")"إضاءة المشهد • Directional Light" else "لا يوجد تحويل لهذا العنصر";scale.text="لا يوجد مجسم هندسي للضوء";return};val v=nativeGetTransform(id);pos.text="الموقع X %.2f Y %.2f Z %.2f".format(v[0],v[1],v[2]);scale.text="الحجم X %.2f Y %.2f Z %.2f".format(v[3],v[4],v[5])}
  private fun editVector(isScale:Boolean){val id=ids[selected]?:return;val v=nativeGetTransform(id);val off=if(isScale)3 else 0
   val inputs=Array(3){i->EditText(this).apply{setSingleLine();setText(v[off+i].toString());hint=listOf("X","Y","Z")[i];inputType=8194}}
   val box=LinearLayout(this).apply{orientation=0;setPadding(dp(8),0,dp(8),0);inputs.forEach{addView(it,LinearLayout.LayoutParams(0,dp(52),1f))}}

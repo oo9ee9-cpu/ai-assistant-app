@@ -58,7 +58,7 @@ void main(){
  vec3 kd=(1.0-F)*(1.0-metal);
  spec=min(spec,ground?vec3(.025):vec3(.22));
  float aoFactor=ground?mix(.88,1.0,ao):mix(.82,1.0,ao);
- vec3 ambient=base.rgb*uAmbientColor*(ground?(.42+.24*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*uAmbientIntensity*aoFactor;
+ vec3 ambient=base.rgb*uAmbientColor*(ground?(.78+.12*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*uAmbientIntensity*aoFactor;
  vec3 direct=kd*base.rgb*uLightColor*nl*uLightIntensity*(ground?(.86):(.653));
  vec3 color=ambient+direct+spec*nl;
  color=color/(color+vec3(1.0));
@@ -196,8 +196,7 @@ void OpenGLES3Renderer::DrawLines(const Mat4&vp){
  appendLine(overlayData,o,o+Vec3{1.5f,0,0},{1,.12f,.12f});
  appendLine(overlayData,o,o+Vec3{0,1.5f,0},{.12f,1,.2f});
  appendLine(overlayData,o,o+Vec3{0,0,1.5f},{.15f,.45f,1});
- appendLine(overlayData,{-3,2,-3},{-2.5f,2,-3},{1,.75f,.15f});
- appendLine(overlayData,{-3,2,-3},{-3,2.5f,-3},{1,.75f,.15f});
+ // Removed the legacy floating light-marker lines; lighting is not a mesh.
  GLuint va=0,vb=0;glGenVertexArrays(1,&va);glGenBuffers(1,&vb);glBindVertexArray(va);glBindBuffer(GL_ARRAY_BUFFER,vb);
  glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),nullptr);
  glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),reinterpret_cast<void*>(3*sizeof(float)));
@@ -224,7 +223,7 @@ void OpenGLES3Renderer::RenderFrame(){
   if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
   const Mat4 model=Mat4::Translation(e.transform.position)*Mat4::RotationZ(e.transform.rotation.z)*Mat4::RotationY(e.transform.rotation.y)*Mat4::RotationX(e.transform.rotation.x)*Mat4::Scale(e.transform.scale);
   const Mat4 mvp=vp*model;glUniformMatrix4fv(mvp_,1,GL_FALSE,mvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,model.m);
-  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=horizontalExtent>=4.0f&&absScale.y>0.0f&&horizontalExtent>=absScale.y*4.0f;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glDrawArrays(GL_TRIANGLES,0,36);
+  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=horizontalExtent>=4.0f&&absScale.y>0.0f&&horizontalExtent>=absScale.y*4.0f;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);if(isWorldGround)glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);else glUniform4f(baseColor_,.16f,.48f,.68f,1.0f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glDrawArrays(GL_TRIANGLES,0,36);
  }
  glBindVertexArray(0);
  for(const auto& model:imported_){const Entity* owner=scene_->Find(model->entityId);if(!owner||!owner->visible)continue;const Mat4 transform=Mat4::Translation(owner->transform.position)*Mat4::RotationZ(owner->transform.rotation.z)*Mat4::RotationY(owner->transform.rotation.y)*Mat4::RotationX(owner->transform.rotation.x)*Mat4::Scale(owner->transform.scale);const Mat4 modelMvp=vp*transform;for(const auto& primitive:model->primitives){glUseProgram(program_);glBindVertexArray(primitive.vao);glUniformMatrix4fv(mvp_,1,GL_FALSE,modelMvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,transform.m);

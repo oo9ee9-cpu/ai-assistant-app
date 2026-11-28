@@ -23,7 +23,7 @@ struct Mat4{
 };
 Mat4 operator*(const Mat4&,const Mat4&);
 struct Transform{Vec3 position{};Vec3 rotation{};Vec3 scale{1,1,1};};
-struct DirectionalLight{Vec3 directionToLight{-0.45f,0.82f,0.34f};Vec3 color{1.0f,0.98f,0.94f};float intensity{1.15f};Vec3 ambientColor{0.72f,0.82f,1.0f};float ambientIntensity{0.42f};};
+struct DirectionalLight{Vec3 directionToLight{-0.45f,0.82f,0.34f};Vec3 color{1.0f,0.98f,0.94f};float intensity{1.15f};Vec3 ambientColor{0.72f,0.82f,1.0f};float ambientIntensity{0.72f};};
 using EntityId=std::uint32_t;
 enum class EntityKind:std::uint8_t{Cube,Sphere,Light,Camera};
 struct RigidBody{
