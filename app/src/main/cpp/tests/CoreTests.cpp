@@ -72,7 +72,8 @@ int main(){
  sphereScene.Stop();
 
  // Scene-owned directional lighting is available to the renderer and starts with safe defaults.
- const DirectionalLight& light=properties.GetScene().Directional();
+ Engine lighting;
+ const DirectionalLight& light=lighting.GetScene().Directional();
  assert(light.directionToLight.y>0.0f&&std::fabs(light.intensity-1.15f)<1e-5f);
  assert(light.ambientIntensity>0.0f&&light.color.x>0.0f);
 
