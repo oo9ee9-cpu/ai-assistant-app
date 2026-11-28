@@ -174,7 +174,7 @@ class MainActivity:Activity(){
   work.addView(right,LinearLayout.LayoutParams(0,-1,.22f))
   updatePanelArrows()
   root.addView(work,LinearLayout.LayoutParams(-1,0,1f));editorFooter=label("نواة C++20 • حفظ محلي للمشروع • أندرويد",9);root.addView(editorFooter,LinearLayout.LayoutParams(-1,dp(24)))
-  setContentView(root);rebuildHierarchy();refreshInspector()
+  setContentView(root);if(selected.isNotEmpty())select(selected)else{rebuildHierarchy();refreshInspector()}
  }
  private fun updatePanelArrows(){
   if(::leftPanelToggle.isInitialized){leftPanelToggle.text=if(leftPanelVisible)"‹" else "›";leftPanelToggle.contentDescription=if(leftPanelVisible)"طي التسلسل الهرمي" else "إظهار التسلسل الهرمي"}
