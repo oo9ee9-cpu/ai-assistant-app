@@ -30,7 +30,49 @@ precision highp float;in vec3 vNormal;in vec2 vUv;in vec3 vWorldPosition;out vec
 uniform vec4 uBaseColor;uniform sampler2D uBaseTexture,uNormalTexture,uRoughTexture,uAoTexture;
 uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;uniform vec3 uCameraPosition;
 vec3 mappedNormal(vec3 n,vec2 uv){if(uHasNormal==0)return normalize(n);vec3 m=texture(uNormalTexture,uv).xyz*2.0-1.0;vec3 dp1=dFdx(vNormal),dp2=dFdy(vNormal);vec2 du1=dFdx(uv),du2=dFdy(uv);vec3 t=cross(dp2,n)*du1.x+cross(n,dp1)*du2.x;vec3 b=cross(dp2,n)*du1.y+cross(n,dp1)*du2.y;float q=max(max(dot(t,t),dot(b,b)),1e-8);return normalize(mat3(t,b,n)*m*inversesqrt(q));}
-void main(){vec2 uv=vUv*uTiling;vec4 base=uBaseColor;if(uHasTexture==1)base*=texture(uBaseTexture,uv);bool ground=uIsGround==1;if(ground)base.rgb*=1.10;vec3 n=mappedNormal(normalize(vNormal),uv);vec3 l=normalize(vec3(-.45,.82,.34)),v=normalize(uCameraPosition-vWorldPosition),h=normalize(l+v);float rough=clamp(uHasRough==1?texture(uRoughTexture,uv).r:uRoughness,ground?.72:.045,1.0),metal=ground?0.0:clamp(uMetallic,0.0,1.0),ao=uHasAo==1?texture(uAoTexture,uv).r:1.0;float nl=max(dot(n,l),0.0),nv=max(dot(n,v),.001),nh=max(dot(n,h),0.0),vh=max(dot(v,h),0.0);float a=rough*rough,a2=a*a,d=nh*nh*(a2-1.0)+1.0,D=a2/(3.14159265*d*d),k=(rough+1.0)*(rough+1.0)/8.0,G=(nv/(nv*(1.0-k)+k))*(nl/(nl*(1.0-k)+k));vec3 f0=mix(vec3(.04),base.rgb,metal),F=f0+(1.0-f0)*pow(1.0-vh,5.0),spec=D*G*F/max(4.0*nv*max(nl,.001),.001),kd=(1.0-F)*(1.0-metal);spec=min(spec,ground?vec3(.035):vec3(.22));float ambientOcclusion=mix(ground?.94:.82,1.0,ao);vec3 ambient=base.rgb*(ground?.66:.38)+(ground?vec3(.08,.09,.10):vec3(0));ambient*=ambientOcclusion;vec3 direct=kd*base.rgb*nl*(ground?1.65:2.05);vec3 color=ambient+direct+spec*nl;color=color/(color+vec3(1));float distanceToCamera=length(uCameraPosition-vWorldPosition);float fog=smoothstep(ground?58.0:34.0,ground?150.0:104.0,distanceToCamera);vec3 fogColor=vec3(.34,.52,.68);color=mix(color,fogColor,fog*(ground?.16:.24));color=pow(max(color,vec3(0)),vec3(1.0/2.2));if(uSelected==1)color=mix(color,vec3(.18,.72,1),.12);outColor=vec4(color,base.a);}
+void main(){
+ vec2 uv=vUv*uTiling;
+ vec4 base=uBaseColor;
+ if(uHasTexture==1)base*=texture(uBaseTexture,uv);
+ bool ground=uIsGround==1;
+ vec3 n=mappedNormal(normalize(vNormal),uv);
+ vec3 l=normalize(vec3(-.45,.82,.34));
+ vec3 v=normalize(uCameraPosition-vWorldPosition);
+ vec3 h=normalize(l+v);
+ float sampledRough=uHasRough==1?texture(uRoughTexture,uv).r:uRoughness;
+ float rough=clamp(sampledRough,ground?.58:.045,1.0);
+ float metal=ground?0.0:clamp(uMetallic,0.0,1.0);
+ float ao=uHasAo==1?texture(uAoTexture,uv).r:1.0;
+ float nl=max(dot(n,l),0.0);
+ float nv=max(dot(n,v),.001);
+ float nh=max(dot(n,h),0.0);
+ float vh=max(dot(v,h),0.0);
+ float a=rough*rough,a2=a*a;
+ float d=nh*nh*(a2-1.0)+1.0;
+ float D=a2/(3.14159265*d*d);
+ float k=(rough+1.0)*(rough+1.0)/8.0;
+ float G=(nv/(nv*(1.0-k)+k))*(nl/(nl*(1.0-k)+k));
+ vec3 f0=mix(vec3(.04),base.rgb,metal);
+ vec3 F=f0+(1.0-f0)*pow(1.0-vh,5.0);
+ vec3 spec=D*G*F/max(4.0*nv*max(nl,.001),.001);
+ vec3 kd=(1.0-F)*(1.0-metal);
+ spec=min(spec,ground?vec3(.045):vec3(.22));
+ float aoFactor=ground?mix(.88,1.0,ao):mix(.82,1.0,ao);
+ vec3 ambient=base.rgb*(ground?(.34+.24*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*aoFactor;
+ vec3 direct=kd*base.rgb*nl*(ground?(.78):(.653));
+ vec3 color=ambient+direct+spec*nl;
+ color=color/(color+vec3(1.0));
+ float distanceToCamera=length(uCameraPosition-vWorldPosition);
+ float fogStart=ground?78.0:34.0;
+ float fogEnd=ground?190.0:104.0;
+ float fog=smoothstep(fogStart,fogEnd,distanceToCamera);
+ vec3 fogColor=vec3(.34,.52,.68);
+ float fogAmount=fog*(ground?.10:.24);
+ color=mix(color,fogColor,fogAmount);
+ color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));
+ if(uSelected==1)color=mix(color,vec3(.18,.72,1.0),.12);
+ outColor=vec4(color,base.a);
+}
 )";
 const char* lineVertex=R"(#version 300 es
 layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aColor;
