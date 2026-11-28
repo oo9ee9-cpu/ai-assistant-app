@@ -71,6 +71,11 @@ int main(){
  assert(sphereBody->transform.position.y>=0.95f);
  sphereScene.Stop();
 
+ // Scene-owned directional lighting is available to the renderer and starts with safe defaults.
+ const DirectionalLight& light=properties.GetScene().Directional();
+ assert(light.directionToLight.y>0.0f&&std::fabs(light.intensity-1.15f)<1e-5f);
+ assert(light.ambientIntensity>0.0f&&light.color.x>0.0f);
+
  // Physics parameters are retained on the selected entity.
  Engine properties;
  const auto body=properties.GetScene().Add(EntityKind::Sphere,{1,2,3});

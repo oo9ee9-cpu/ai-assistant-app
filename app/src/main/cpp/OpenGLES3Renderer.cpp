@@ -28,7 +28,7 @@ void main(){vec4 world=uModel*vec4(aPosition,1.0);gl_Position=uMvp*vec4(aPositio
 const char* meshFragment=R"(#version 300 es
 precision highp float;in vec3 vNormal;in vec2 vUv;in vec3 vWorldPosition;out vec4 outColor;
 uniform vec4 uBaseColor;uniform sampler2D uBaseTexture,uNormalTexture,uRoughTexture,uAoTexture;
-uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;uniform vec3 uCameraPosition;
+uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;uniform vec3 uCameraPosition;uniform vec3 uLightDirection;uniform vec3 uLightColor;uniform float uLightIntensity;uniform vec3 uAmbientColor;uniform float uAmbientIntensity;
 vec3 mappedNormal(vec3 n,vec2 uv){if(uHasNormal==0)return normalize(n);vec3 m=texture(uNormalTexture,uv).xyz*2.0-1.0;vec3 dp1=dFdx(vNormal),dp2=dFdy(vNormal);vec2 du1=dFdx(uv),du2=dFdy(uv);vec3 t=cross(dp2,n)*du1.x+cross(n,dp1)*du2.x;vec3 b=cross(dp2,n)*du1.y+cross(n,dp1)*du2.y;float q=max(max(dot(t,t),dot(b,b)),1e-8);return normalize(mat3(t,b,n)*m*inversesqrt(q));}
 void main(){
  vec2 uv=vUv*uTiling;
@@ -36,7 +36,7 @@ void main(){
  if(uHasTexture==1)base*=texture(uBaseTexture,uv);
  bool ground=uIsGround==1;
  vec3 n=mappedNormal(normalize(vNormal),uv);
- vec3 l=normalize(vec3(-.45,.82,.34));
+ vec3 l=normalize(uLightDirection);
  vec3 v=normalize(uCameraPosition-vWorldPosition);
  vec3 h=normalize(l+v);
  float sampledRough=uHasRough==1?texture(uRoughTexture,uv).r:uRoughness;
@@ -58,8 +58,8 @@ void main(){
  vec3 kd=(1.0-F)*(1.0-metal);
  spec=min(spec,ground?vec3(.025):vec3(.22));
  float aoFactor=ground?mix(.88,1.0,ao):mix(.82,1.0,ao);
- vec3 ambient=base.rgb*(ground?(.42+.24*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*aoFactor;
- vec3 direct=kd*base.rgb*nl*(ground?(.86):(.653));
+ vec3 ambient=base.rgb*uAmbientColor*(ground?(.42+.24*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*uAmbientIntensity*aoFactor;
+ vec3 direct=kd*base.rgb*uLightColor*nl*uLightIntensity*(ground?(.86):(.653));
  vec3 color=ambient+direct+spec*nl;
  color=color/(color+vec3(1.0));
  // Distance fog intentionally disabled for this diagnostic build.
@@ -117,7 +117,7 @@ void OpenGLES3Renderer::Initialize(){
  program_=LinkProgram(meshVertex,meshFragment);lineProgram_=LinkProgram(lineVertex,lineFragment);
  if(!program_||!lineProgram_)return;
  normalTexture_=glGetUniformLocation(program_,"uNormalTexture");roughTexture_=glGetUniformLocation(program_,"uRoughTexture");aoTexture_=glGetUniformLocation(program_,"uAoTexture");hasNormal_=glGetUniformLocation(program_,"uHasNormal");hasRough_=glGetUniformLocation(program_,"uHasRough");hasAo_=glGetUniformLocation(program_,"uHasAo");tiling_=glGetUniformLocation(program_,"uTiling");mvp_=glGetUniformLocation(program_,"uMvp");model_=glGetUniformLocation(program_,"uModel");baseColor_=glGetUniformLocation(program_,"uBaseColor");baseTexture_=glGetUniformLocation(program_,"uBaseTexture");hasTexture_=glGetUniformLocation(program_,"uHasTexture");metallic_=glGetUniformLocation(program_,"uMetallic");roughness_=glGetUniformLocation(program_,"uRoughness");selected_=glGetUniformLocation(program_,"uSelected");glUniform1i(baseTexture_,0);glUniform1i(normalTexture_,1);glUniform1i(roughTexture_,2);glUniform1i(aoTexture_,3);glUniform1f(tiling_,1.0f);glUniform4f(baseColor_,.16f,.48f,.68f,1);glUniform1i(hasTexture_,0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,0.88f);glUniform1i(selected_,0);glUniform1i(glGetUniformLocation(program_,"uIsGround"),0);
- lineMvp_=glGetUniformLocation(lineProgram_,"uMvp");
+ lineMvp_=glGetUniformLocation(lineProgram_,"uMvp");lightDirection_=glGetUniformLocation(program_,"uLightDirection");lightColor_=glGetUniformLocation(program_,"uLightColor");lightIntensity_=glGetUniformLocation(program_,"uLightIntensity");ambientColor_=glGetUniformLocation(program_,"uAmbientColor");ambientIntensity_=glGetUniformLocation(program_,"uAmbientIntensity");
  const std::vector<float> vertices=BuildCubeVertices();
  glGenVertexArrays(1,&vao_);glGenBuffers(1,&vbo_);
  glBindVertexArray(vao_);glBindBuffer(GL_ARRAY_BUFFER,vbo_);
@@ -219,7 +219,7 @@ void OpenGLES3Renderer::RenderFrame(){
  glClearColor(.34f,.52f,.68f,1.0f);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  if(!scene_||!engine_||!program_)return;
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);glFrontFace(GL_CCW);
- const Mat4 vp=ViewProjection();glUseProgram(program_);const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);glBindVertexArray(vao_);
+ const Mat4 vp=ViewProjection();glUseProgram(program_);const DirectionalLight& light=scene_->Directional();const Vec3 lightDirection=light.directionToLight.Normalized();glUniform3f(lightDirection_,lightDirection.x,lightDirection.y,lightDirection.z);glUniform3f(lightColor_,std::clamp(light.color.x,0.0f,4.0f),std::clamp(light.color.y,0.0f,4.0f),std::clamp(light.color.z,0.0f,4.0f));glUniform1f(lightIntensity_,std::clamp(light.intensity,0.0f,4.0f));glUniform3f(ambientColor_,std::clamp(light.ambientColor.x,0.0f,2.0f),std::clamp(light.ambientColor.y,0.0f,2.0f),std::clamp(light.ambientColor.z,0.0f,2.0f));glUniform1f(ambientIntensity_,std::clamp(light.ambientIntensity,0.0f,1.5f));const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);glBindVertexArray(vao_);
  for(const Entity&e:scene_->Entities()){
   if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
   const Mat4 model=Mat4::Translation(e.transform.position)*Mat4::RotationZ(e.transform.rotation.z)*Mat4::RotationY(e.transform.rotation.y)*Mat4::RotationX(e.transform.rotation.x)*Mat4::Scale(e.transform.scale);

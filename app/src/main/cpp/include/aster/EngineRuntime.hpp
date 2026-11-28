@@ -23,6 +23,7 @@ struct Mat4{
 };
 Mat4 operator*(const Mat4&,const Mat4&);
 struct Transform{Vec3 position{};Vec3 rotation{};Vec3 scale{1,1,1};};
+struct DirectionalLight{Vec3 directionToLight{-0.45f,0.82f,0.34f};Vec3 color{1.0f,0.98f,0.94f};float intensity{1.15f};Vec3 ambientColor{0.72f,0.82f,1.0f};float ambientIntensity{0.42f};};
 using EntityId=std::uint32_t;
 enum class EntityKind:std::uint8_t{Cube,Sphere,Light,Camera};
 struct RigidBody{
@@ -31,9 +32,9 @@ struct RigidBody{
 };
 struct Entity{EntityId id{};EntityKind kind{EntityKind::Cube};Transform transform{};RigidBody body{};bool visible{true};};
 class Scene{
-public:EntityId Add(EntityKind,Vec3);bool Remove(EntityId);void Clear(){entities_.clear();nextId_=1;}std::vector<Entity>& Entities(){return entities_;}const std::vector<Entity>& Entities()const{return entities_;}
+public:EntityId Add(EntityKind,Vec3);bool Remove(EntityId);void Clear(){entities_.clear();nextId_=1;directionalLight_=DirectionalLight{};}DirectionalLight& Directional(){return directionalLight_;}const DirectionalLight& Directional()const{return directionalLight_;}std::vector<Entity>& Entities(){return entities_;}const std::vector<Entity>& Entities()const{return entities_;}
  Entity* Find(EntityId);const Entity* Find(EntityId)const;
-private:std::vector<Entity> entities_;EntityId nextId_{1};
+private:std::vector<Entity> entities_;EntityId nextId_{1};DirectionalLight directionalLight_{};
 };
 struct AssetRecord{std::uint32_t id{};std::string name,type;};
 class AssetRegistry{public:std::uint32_t Register(std::string,std::string);const AssetRecord* Find(const std::string&)const;private:std::uint32_t next_{1};std::unordered_map<std::string,AssetRecord> records_;};
