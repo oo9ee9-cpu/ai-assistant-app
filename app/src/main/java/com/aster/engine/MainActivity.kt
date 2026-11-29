@@ -258,10 +258,64 @@ class MainActivity:Activity(){
  private fun select(n:String){selected=n;ids[n]?.let{nativeSelectEntity(it)};inspectorName.text=n;rebuildHierarchy();refreshInspector()}
  private fun rebuildHierarchy(){hierarchy.removeAllViews();names.forEach{n->val row=label((if(n==selected)"◆ " else "◇ ")+n,11);row.setPadding(dp(7),dp(8),dp(2),dp(8));row.setBackgroundColor(if(n==selected)Color.rgb(35,62,77)else Color.TRANSPARENT);row.setOnClickListener{select(n)};hierarchy.addView(row)}}
  private fun editScript(){
-  val n=selected;val id=ids[n]?:return
-  val example="// أوامر تعمل كل إطار أثناء اللعب (القيم بالمتر/الثانية)\n// move(x,y,z) — حركة مستمرة\n// rotate(x,y,z) — دوران مستمر\n// set_position(x,y,z) — تحديد الموقع\n// set_scale(x,y,z) — تحديد الحجم\n// set_velocity(x,y,z) — سرعة فيزيائية\nrotate(0, 1, 0)"
-  val e=EditText(this).apply{setText(scriptsByEntity[n]?:example);minLines=10;gravity=Gravity.TOP;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE;typeface=android.graphics.Typeface.MONOSPACE}
-  AlertDialog.Builder(this).setTitle("برمجة: $n").setMessage("أوامر المحرك: move / rotate / set_position / set_scale / set_velocity\nكل أمر في سطر مستقل ويُنفذ على هذا الكيان أثناء اللعب.").setView(e).setNeutralButton("نسخ",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();scriptsByEntity[n]=e.text.toString();val savedScript=e.text.toString();glView.queueEvent{nativeSetEntityScript(id,savedScript)};saveProject();toast("تم حفظ وربط سكربت $n")}.show().also{d->d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("script",e.text));toast("تم نسخ الكود")}}
+  val entityName=selected
+  val entityId=ids[entityName]?:return
+  val example="// أوامر تعمل كل إطار أثناء اللعب (القيم بالمتر/الثانية)\\n// move(x,y,z) — حركة مستمرة\\n// rotate(x,y,z) — دوران مستمر\\n// set_position(x,y,z) — تحديد الموقع\\n// set_scale(x,y,z) — تحديد الحجم\\n// set_velocity(x,y,z) — سرعة فيزيائية\\nrotate(0, 1, 0)"
+  val editor=EditText(this).apply{
+   setText(scriptsByEntity[entityName]?:example)
+   minLines=8
+   gravity=Gravity.TOP or Gravity.START
+   textSize=13f
+   setTextColor(white)
+   setHintTextColor(muted)
+   setPadding(dp(12),dp(10),dp(12),dp(10))
+   inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+   typeface=Typeface.MONOSPACE
+   setHorizontallyScrolling(false)
+   isVerticalScrollBarEnabled=true
+   background=GradientDrawable().apply{setColor(Color.rgb(10,15,22));cornerRadius=dp(8).toFloat();setStroke(dp(1),Color.rgb(65,91,112))}
+  }
+  val hint=label("الكيان: $entityName  •  احفظ التغييرات قبل إغلاق النافذة",11,true)
+  val save=TextView(this).apply{
+   text="💾 حفظ السكربت"
+   textSize=13f
+   typeface=Typeface.DEFAULT_BOLD
+   gravity=Gravity.CENTER
+   setTextColor(Color.WHITE)
+   setPadding(dp(12),0,dp(12),0)
+   background=GradientDrawable().apply{setColor(Color.rgb(20,125,105));cornerRadius=dp(8).toFloat()}
+   layoutParams=LinearLayout.LayoutParams(0,dp(46),1f).apply{setMargins(dp(3),dp(4),dp(3),dp(4))}
+  }
+  val cancel=TextView(this).apply{
+   text="إلغاء"
+   textSize=13f
+   typeface=Typeface.DEFAULT_BOLD
+   gravity=Gravity.CENTER
+   setTextColor(white)
+   setPadding(dp(12),0,dp(12),0)
+   background=GradientDrawable().apply{setColor(Color.rgb(48,59,73));cornerRadius=dp(8).toFloat()}
+   layoutParams=LinearLayout.LayoutParams(0,dp(46),.65f).apply{setMargins(dp(3),dp(4),dp(3),dp(4))}
+  }
+  val buttons=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;addView(save);addView(cancel)}
+  val content=LinearLayout(this).apply{
+   orientation=1
+   setPadding(dp(12),dp(8),dp(12),dp(8))
+   addView(hint,LinearLayout.LayoutParams(-1,dp(38)))
+   addView(buttons,LinearLayout.LayoutParams(-1,dp(54)))
+   addView(editor,LinearLayout.LayoutParams(-1,dp(230)))
+  }
+  val dialog=AlertDialog.Builder(this).setTitle("برمجة الكيان").setView(content).create()
+  save.setOnClickListener{
+   val scriptText=editor.text.toString()
+   recordUndo()
+   scriptsByEntity[entityName]=scriptText
+   saveProject()
+   glView.queueEvent{nativeSetEntityScript(entityId,scriptText)}
+   toast("تم حفظ سكربت $entityName وربطه بالمحرك")
+   dialog.dismiss()
+  }
+  cancel.setOnClickListener{dialog.dismiss()}
+  dialog.show()
  }
  private fun editComponentsMaterial(){val n=selected;if(n.isBlank()||ids[n]==null)return;val c=componentsByEntity[n]?:JSONObject();val m=materialsByEntity[n]?:JSONObject();val mesh=android.widget.CheckBox(this).apply{text="عرض المجسم";isChecked=c.optBoolean("MeshRenderer",modelByEntity.containsKey(n))};val phys=android.widget.CheckBox(this).apply{text="الفيزياء";isChecked=c.optBoolean("Physics",true)};val script=android.widget.CheckBox(this).apply{text="البرمجة";isChecked=c.optBoolean("Script",scriptsByEntity.containsKey(n))};val color=EditText(this).apply{hint="لون الخامة #RRGGBB";setText(m.optString("baseColor","#50BFD8"))};val metal=EditText(this).apply{hint="المعدنية 0..1";setText(m.optDouble("metallic",0.0).toString());inputType=8194};val rough=EditText(this).apply{hint="الخشونة 0..1";setText(m.optDouble("roughness",.72).toString());inputType=8194};val box=LinearLayout(this).apply{orientation=1;addView(mesh);addView(phys);addView(script);addView(color);addView(metal);addView(rough)};AlertDialog.Builder(this).setTitle("مكونات وخامة: $n").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();componentsByEntity[n]=JSONObject().put("Transform",true).put("MeshRenderer",mesh.isChecked).put("Physics",phys.isChecked).put("Script",script.isChecked);materialsByEntity[n]=JSONObject().put("baseColor",color.text.toString()).put("metallic",(metal.text.toString().toDoubleOrNull()?:0.0).coerceIn(0.0,1.0)).put("roughness",(rough.text.toString().toDoubleOrNull()?:.72).coerceIn(0.0,1.0));saveProject()}.show()}
  private fun refreshInspector(){val id=ids[selected];if(id==null){pos.text=if(selected=="Directional Light")"إضاءة المشهد • Directional Light" else "لا يوجد تحويل لهذا العنصر";scale.text="لا يوجد مجسم هندسي للضوء";return};val v=nativeGetTransform(id);pos.text="الموقع X %.2f Y %.2f Z %.2f".format(v[0],v[1],v[2]);scale.text="الحجم X %.2f Y %.2f Z %.2f".format(v[3],v[4],v[5])}
