@@ -61,6 +61,7 @@ class MainActivity:Activity(){
  private val modelPicker=7201
  private val pbrPicker=7202
  private var pendingPbrEntity=0
+ private var pendingModelEntity=0
  private val modelPaths=mutableListOf<String>()
  private val modelByEntity=linkedMapOf<String,String>()
  private val scriptsByEntity=linkedMapOf<String,String>()
@@ -178,7 +179,7 @@ class MainActivity:Activity(){
   inspectorName=label(selected.ifEmpty{"لا يوجد تحديد"},14,true);right.addView(inspectorName)
   val selectedActions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
   selectedActions.addView(action("حذف العنصر"){deleteSelected()});selectedActions.addView(action("تكرار"){duplicateSelected()});selectedActions.addView(action("إعادة ضبط"){resetSelected()});selectedActions.addView(action("</> برمجة"){editScript()});selectedActions.addView(action("المكونات والخامة"){editComponentsMaterial()})
-  right.addView(selectedActions);right.addView(action("تغيير خامة العنصر / رفع خامة"){pickPbrTexture()});right.addView(action("تكرار الخامة UV / Scale"){editPbrTiling()});right.addView(section("التحويل"))
+  right.addView(selectedActions);right.addView(action("استبدال العنصر بنموذج / رفع GLB"){pickModel()});right.addView(action("تغيير خامة العنصر / رفع خامة"){pickPbrTexture()});right.addView(action("تكرار الخامة UV / Scale"){editPbrTiling()});right.addView(section("التحويل"))
   pos=property("الموقع","اضغط للتعديل");pos.setOnClickListener{editVector(false)};right.addView(pos)
   right.addView(property("الدوران","اضغط للتعديل").apply{setOnClickListener{editTripleDialog("الدوران (راديان)",6){a->val id=ids[selected]?:return@editTripleDialog;nativeSetRotation(id,a[0],a[1],a[2]);saveProject();glView.requestRender()}}})
   scale=property("الحجم","اضغط للتعديل");scale.setOnClickListener{editVector(true)};right.addView(scale)
@@ -318,7 +319,7 @@ class MainActivity:Activity(){
  }
  private fun pickPbrTexture(){val id=ids[selected]?:return;pendingPbrEntity=id;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/zip","image/png","image/jpeg","application/octet-stream"))},pbrPicker)}
  private fun editPbrTiling(){val id=ids[selected]?:return;val name=selected;val mat=materialsByEntity[name]?:JSONObject();val field=EditText(this).apply{hint="UV Tiling (0.1 - 64)";setText(mat.optDouble("uvTiling",4.0).toString());inputType=8194};AlertDialog.Builder(this).setTitle("تكرار الخامة").setMessage("قيمة أكبر تعني تكرار التفاصيل أكثر وتقليل تمددها.").setView(field).setNegativeButton("إلغاء",null).setPositiveButton("تطبيق"){_,_->val v=(field.text.toString().toFloatOrNull()?:4f).coerceIn(.1f,64f);mat.put("uvTiling",v.toDouble());materialsByEntity[name]=mat;glView.queueEvent{nativeSetPbrTiling(id,v)};saveProject();glView.requestRender()}.show()}
- private fun pickModel(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("model/gltf-binary","model/gltf+json","application/octet-stream"))},modelPicker)}
+ private fun pickModel(){pendingModelEntity=ids[selected]?:0;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("model/gltf-binary","model/gltf+json","application/octet-stream"))},modelPicker)}
  @Deprecated("Use Activity Result API")
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
   super.onActivityResult(requestCode,resultCode,data)
@@ -352,7 +353,7 @@ class MainActivity:Activity(){
    },"aster-pbr-import").start()
    return
   }
-  if(requestCode==modelPicker&&resultCode==RESULT_OK){val uri=data?.data?:return;runCatching{ProjectStore.importModel(this,projectId,uri)}.onSuccess{relative->if(!modelPaths.contains(relative))modelPaths.add(relative);recordUndo();nativeAddEntity(0);val id=nextId++;val n="Model_$id";names.add(n);ids[n]=id;modelByEntity[n]=relative;componentsByEntity[n]=JSONObject().put("Transform",true).put("MeshRenderer",true).put("Physics",true);materialsByEntity[n]=JSONObject().put("baseColor","#50BFD8").put("metallic",0.0).put("roughness",.72);select(n);saveProject();val path=File(ProjectStore.storagePath(this),"$projectId/$relative").absolutePath;glView.queueEvent{val msg=nativeImportModel(path,id,true);runOnUiThread{if(msg=="تم استيراد النموذج وعرضه"){saveProject();refreshInspector()};toast(msg)}}}.onFailure{toast(it.message?:"تعذر استيراد النموذج")}}
+  if(requestCode==modelPicker&&resultCode==RESULT_OK){val uri=data?.data?:return;runCatching{ProjectStore.importModel(this,projectId,uri)}.onSuccess{relative->if(!modelPaths.contains(relative))modelPaths.add(relative);recordUndo();var id=pendingModelEntity;var n=ids.entries.firstOrNull{it.value==id}?.key?:"";if(id==0||n.isBlank()){nativeAddEntity(0);id=nextId++;n=if(ids.containsKey("شخصية اللاعب"))"شخصية اللاعب_$id" else "شخصية اللاعب";names.add(n);ids[n]=id;nativeSetPosition(id,0f,1.2f,0f);componentsByEntity[n]=JSONObject().put("Transform",true).put("MeshRenderer",true).put("Physics",true);materialsByEntity[n]=JSONObject().put("baseColor","#50BFD8").put("metallic",0.0).put("roughness",.72)};modelByEntity[n]=relative;select(n);saveProject();val path=File(ProjectStore.storagePath(this),"$projectId/$relative").absolutePath;glView.queueEvent{val msg=nativeImportModel(path,id,true);runOnUiThread{if(msg=="تم استيراد النموذج وعرضه"){saveProject();refreshInspector()};toast(msg)}}}.onFailure{toast(it.message?:"تعذر استيراد النموذج")}}
  }
  private fun deleteSelected(){
   val id=ids[selected]?:return
@@ -376,9 +377,23 @@ class MainActivity:Activity(){
  }
  private fun togglePlay(){
   if(!playing){
+   var playerEntry=ids.entries.firstOrNull{it.key=="شخصية اللاعب"}?.let{it.key to it.value} ?: ids.entries.firstOrNull{it.key.contains("Player",true)}?.let{it.key to it.value} ?: ids.entries.firstOrNull{(it.key.startsWith("Cube")||it.key.startsWith("Sphere")) && nativeGetTransform(it.value)[9]<.5f}?.let{it.key to it.value}
+   if(playerEntry==null){
+    recordUndo()
+    nativeAddEntity(0)
+    val id=nextId++
+    val name=if(ids.containsKey("شخصية اللاعب"))"شخصية اللاعب_$id" else "شخصية اللاعب"
+    names.add(name);ids[name]=id
+    nativeSetPosition(id,0f,1.2f,0f)
+    componentsByEntity[name]=JSONObject().put("Transform",true).put("MeshRenderer",true).put("Physics",true)
+    materialsByEntity[name]=JSONObject().put("baseColor","#50BFD8").put("metallic",0.0).put("roughness",.72)
+    playerEntry=name to id
+    rebuildHierarchy()
+   }
+   val cameraTarget=playerEntry.second
+   selected=playerEntry.first
+   nativeSelectEntity(cameraTarget)
    saveProject()
-   val playerEntry=ids.entries.firstOrNull{it.key=="شخصية اللاعب"} ?: ids.entries.firstOrNull{it.key.contains("Player",true)} ?: ids.entries.firstOrNull{(it.key.startsWith("Cube")||it.key.startsWith("Sphere")) && nativeGetTransform(it.value)[9]<.5f}
-   val cameraTarget=playerEntry?.value?:0
    if(cameraTarget>0){selected=playerEntry!!.key;nativeSelectEntity(cameraTarget)}
    nativeStartEngine();if(cameraTarget>0)nativeSetThirdPerson(cameraTarget,true)
    playing=true;playButton.text="↩ العودة إلى التطوير";status.visibility=View.GONE
