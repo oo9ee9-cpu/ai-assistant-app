@@ -197,6 +197,17 @@ void OpenGLES3Renderer::DrawLines(const Mat4&vp){
  appendLine(overlayData,o,o+Vec3{1.5f,0,0},{1,.12f,.12f});
  appendLine(overlayData,o,o+Vec3{0,1.5f,0},{.12f,1,.2f});
  appendLine(overlayData,o,o+Vec3{0,0,1.5f},{.15f,.45f,1});
+ if(brushVisible_){
+  const Vec3 color=brushRaise_?Vec3{.18f,1.0f,.28f}:Vec3{1.0f,.18f,.12f};
+  constexpr int segments=64;
+  for(int i=0;i<segments;++i){
+   const float a0=6.28318530718f*static_cast<float>(i)/segments;
+   const float a1=6.28318530718f*static_cast<float>(i+1)/segments;
+   const Vec3 p0{brushPosition_.x+std::cos(a0)*brushRadius_,brushPosition_.y+0.035f,brushPosition_.z+std::sin(a0)*brushRadius_};
+   const Vec3 p1{brushPosition_.x+std::cos(a1)*brushRadius_,brushPosition_.y+0.035f,brushPosition_.z+std::sin(a1)*brushRadius_};
+   appendLine(overlayData,p0,p1,color);
+  }
+ }
  // Removed the legacy floating light-marker lines; lighting is not a mesh.
  GLuint va=0,vb=0;glGenVertexArrays(1,&va);glGenBuffers(1,&vb);glBindVertexArray(va);glBindBuffer(GL_ARRAY_BUFFER,vb);
  glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),nullptr);
@@ -220,6 +231,37 @@ void OpenGLES3Renderer::RenderFrame(){
  if(!scene_||!engine_||!program_)return;
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);glFrontFace(GL_CCW);
  const Mat4 vp=ViewProjection();glUseProgram(program_);const DirectionalLight& light=scene_->Directional();const Vec3 lightDirection=light.directionToLight.Normalized();glUniform3f(lightDirection_,lightDirection.x,lightDirection.y,lightDirection.z);glUniform3f(lightColor_,std::clamp(light.color.x,0.0f,4.0f),std::clamp(light.color.y,0.0f,4.0f),std::clamp(light.color.z,0.0f,4.0f));glUniform1f(lightIntensity_,std::clamp(light.intensity,0.0f,4.0f));glUniform3f(ambientColor_,std::clamp(light.ambientColor.x,0.0f,2.0f),std::clamp(light.ambientColor.y,0.0f,2.0f),std::clamp(light.ambientColor.z,0.0f,2.0f));glUniform1f(ambientIntensity_,std::clamp(light.ambientIntensity,0.0f,1.5f));const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);glBindVertexArray(vao_);
+ // Upload the full-resolution heightfield only when its CPU revision changes.
+ const TerrainHeightfield& terrain=scene_->Terrain();
+ if(terrainRevision_!=terrain.Revision()){
+  std::vector<TerrainVertex> vertices;std::vector<std::uint32_t> indices;
+  terrain.BuildMesh(vertices,indices);
+  if(!terrainVao_)glGenVertexArrays(1,&terrainVao_);
+  if(!terrainVbo_)glGenBuffers(1,&terrainVbo_);
+  if(!terrainEbo_)glGenBuffers(1,&terrainEbo_);
+  glBindVertexArray(terrainVao_);
+  glBindBuffer(GL_ARRAY_BUFFER,terrainVbo_);
+  glBufferData(GL_ARRAY_BUFFER,static_cast<GLsizeiptr>(vertices.size()*sizeof(TerrainVertex)),vertices.data(),GL_DYNAMIC_DRAW);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,terrainEbo_);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER,static_cast<GLsizeiptr>(indices.size()*sizeof(std::uint32_t)),indices.data(),GL_DYNAMIC_DRAW);
+  glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),reinterpret_cast<void*>(offsetof(TerrainVertex,position)));
+  glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),reinterpret_cast<void*>(offsetof(TerrainVertex,normal)));
+  glEnableVertexAttribArray(2);glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),reinterpret_cast<void*>(offsetof(TerrainVertex,u)));
+  terrainIndexCount_=static_cast<int>(indices.size());terrainRevision_=terrain.Revision();
+ }
+ if(terrainVao_&&terrainIndexCount_>0){
+  glUseProgram(program_);glBindVertexArray(terrainVao_);
+  const Mat4 identity=Mat4::Identity();glUniformMatrix4fv(mvp_,1,GL_FALSE,vp.m);glUniformMatrix4fv(model_,1,GL_FALSE,identity.m);
+  glUniform1i(selected_,0);glUniform1i(glGetUniformLocation(program_,"uIsGround"),1);
+  glUniform1i(hasTexture_,0);glUniform1i(hasNormal_,0);glUniform1i(hasRough_,0);glUniform1i(hasAo_,0);
+  glUniform1f(tiling_,1.0f);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,0.92f);
+  glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);
+  glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,0);
+  glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,0);
+  glDrawElements(GL_TRIANGLES,terrainIndexCount_,GL_UNSIGNED_INT,nullptr);
+  glBindVertexArray(vao_);
+  glUniform1i(glGetUniformLocation(program_,"uIsGround"),0);
+ }
  for(const Entity&e:scene_->Entities()){
   if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
   const Mat4 model=Mat4::Translation(e.transform.position)*Mat4::RotationZ(e.transform.rotation.z)*Mat4::RotationY(e.transform.rotation.y)*Mat4::RotationX(e.transform.rotation.x)*Mat4::Scale(e.transform.scale);
@@ -242,6 +284,59 @@ void OpenGLES3Renderer::RenderFrame(){
   }
  }
  glBindVertexArray(0);DrawLines(vp);
+}
+bool OpenGLES3Renderer::ScreenToTerrain(float screenX,float screenY,Vec3& hit)const{
+ if(!scene_||!engine_||width_<=0||height_<=0||!std::isfinite(screenX)||!std::isfinite(screenY))return false;
+ const float nx=(2.0f*screenX/static_cast<float>(width_))-1.0f;
+ const float ny=1.0f-(2.0f*screenY/static_cast<float>(height_));
+ const Vec3 origin=engine_->CameraPosition();
+ const Vec3 forward=(engine_->CameraTarget()-origin).Normalized();
+ const Vec3 right=Vec3::Cross(forward,{0,1,0}).Normalized();
+ const Vec3 up=Vec3::Cross(right,forward).Normalized();
+ const float tangent=std::tan(0.82f*0.5f);
+ const float aspect=static_cast<float>(width_)/static_cast<float>(std::max(1,height_));
+ const Vec3 direction=(forward+right*(nx*tangent*aspect)+up*(ny*tangent)).Normalized();
+ if(direction.y>=-1.0e-5f)return false;
+ const TerrainHeightfield& terrain=scene_->Terrain();
+ float previousT=0.0f,previousDelta=0.0f;
+ bool havePrevious=false;
+ for(float t=0.05f;t<=160.0f;t+=0.12f){
+  const Vec3 p=origin+direction*t;float ground=0.0f;
+  if(!terrain.SampleHeight(p.x,p.z,ground)){havePrevious=false;continue;}
+  const float delta=p.y-ground;
+  if(delta<=0.0f&&(!havePrevious||previousDelta>0.0f)){
+   float lo=havePrevious?previousT:std::max(0.0f,t-0.12f),hi=t;
+   for(int n=0;n<12;++n){const float mid=(lo+hi)*0.5f;const Vec3 q=origin+direction*mid;float h=0.0f;
+    if(!terrain.SampleHeight(q.x,q.z,h)||q.y>h)lo=mid;else hi=mid;
+   }
+   const float distance=(lo+hi)*0.5f;hit=origin+direction*distance;
+   if(terrain.SampleHeight(hit.x,hit.z,ground))hit.y=ground;
+   return true;
+  }
+  previousT=t;previousDelta=delta;havePrevious=true;
+ }
+ return false;
+}
+void OpenGLES3Renderer::SetBrushPreview(float screenX,float screenY,float radius,bool raise){
+ brushRadius_=std::clamp(radius,0.15f,12.0f);brushRaise_=raise;
+ Vec3 point;if(ScreenToTerrain(screenX,screenY,point)){brushPosition_=point;brushVisible_=true;}
+ else brushVisible_=false;
+}
+bool OpenGLES3Renderer::UpdateBrush(float screenX,float screenY,float radius,bool raise){
+ if(!scene_||!engine_||!std::isfinite(radius)||radius<=0.0f){brushVisible_=false;return false;}
+ SetBrushPreview(screenX,screenY,radius,raise);
+ return brushVisible_;
+}
+bool OpenGLES3Renderer::SculptAtScreen(float screenX,float screenY,float strength){
+ if(!scene_||!std::isfinite(strength)||std::fabs(strength)<1.0e-6f)return false;
+ Vec3 point;if(!ScreenToTerrain(screenX,screenY,point))return false;
+ const bool changed=const_cast<Scene*>(scene_)->Terrain().Sculpt(point.x,point.z,brushRadius_,strength);
+ if(changed){brushPosition_=point;float h=0.0f;if(scene_->Terrain().SampleHeight(point.x,point.z,h))brushPosition_.y=h;brushVisible_=true;terrainRevision_=0;}
+ return changed;
+}
+bool OpenGLES3Renderer::SculptTerrain(float screenX,float screenY,float strength){
+ if(!scene_||!std::isfinite(strength))return false;
+ return SculptAtScreen(screenX,screenY,strength);
 }
 bool OpenGLES3Renderer::SetMaterialTextures(EntityId id,const std::string& a,const std::string& n,const std::string& r,const std::string& ao,std::string& error){if(!scene_||!scene_->Find(id)){error="العنصر المحدد غير موجود";return false;}auto load=[](const std::string& path)->GLuint{if(path.empty())return 0;std::ifstream f(path,std::ios::binary);if(!f)return 0;f.seekg(0,std::ios::end);auto z=f.tellg();if(z<=0||z>static_cast<std::streamoff>(256*1024*1024))return 0;std::vector<unsigned char>b(static_cast<size_t>(z));f.seekg(0);if(!f.read(reinterpret_cast<char*>(b.data()),z))return 0;int w=0,h=0,c=0;stbi_uc*p=stbi_load_from_memory(b.data(),(int)b.size(),&w,&h,&c,4);if(!p||w<=0||h<=0){if(p)stbi_image_free(p);return 0;}GLuint t=0;glGenTextures(1,&t);glBindTexture(GL_TEXTURE_2D,t);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,p);glGenerateMipmap(GL_TEXTURE_2D);stbi_image_free(p);return t;};PbrSet q;q.albedo=load(a);q.normal=load(n);q.roughness=load(r);q.ao=load(ao);if((!a.empty()&&!q.albedo)||(!n.empty()&&!q.normal)||(!r.empty()&&!q.roughness)||(!ao.empty()&&!q.ao)){for(GLuint t:{q.albedo,q.normal,q.roughness,q.ao})if(t)glDeleteTextures(1,&t);error="تعذر قراءة الخرائط؛ استخدم PNG أو JPG";return false;}auto old=pbr_.find(id);if(old!=pbr_.end()){q.tiling=old->second.tiling;for(GLuint t:{old->second.albedo,old->second.normal,old->second.roughness,old->second.ao})if(t)glDeleteTextures(1,&t);}pbr_[id]=q;error.clear();return true;}
 void OpenGLES3Renderer::SetMaterialTiling(EntityId id,float v){if(std::isfinite(v))pbr_[id].tiling=std::clamp(v,.1f,64.0f);}
@@ -282,5 +377,6 @@ void OpenGLES3Renderer::Shutdown(){
  if(sphereVbo_)glDeleteBuffers(1,&sphereVbo_);if(sphereVao_)glDeleteVertexArrays(1,&sphereVao_);
  if(program_)glDeleteProgram(program_);if(lineProgram_)glDeleteProgram(lineProgram_);
  vbo_=vao_=sphereVbo_=sphereVao_=program_=lineProgram_=0;sphereVertexCount_=0;
+ if(terrainEbo_)glDeleteBuffers(1,&terrainEbo_);if(terrainVbo_)glDeleteBuffers(1,&terrainVbo_);if(terrainVao_)glDeleteVertexArrays(1,&terrainVao_);terrainEbo_=terrainVbo_=terrainVao_=0;terrainIndexCount_=0;terrainRevision_=0;
 }
 }
