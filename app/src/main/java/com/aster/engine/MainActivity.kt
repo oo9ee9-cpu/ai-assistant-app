@@ -141,7 +141,10 @@ class MainActivity:Activity(){
   top.addView(action("المشاريع"){saveProject();startActivity(Intent(this@MainActivity,ProjectHubActivity::class.java));finish()})
   top.addView(action("تراجع"){undoLast()})
   top.addView(action("القوائم"){panelsVisible=!panelsVisible;leftPanelVisible=panelsVisible;rightPanelVisible=panelsVisible;leftPanel.visibility=if(leftPanelVisible)View.VISIBLE else View.GONE;rightPanel.visibility=if(rightPanelVisible)View.VISIBLE else View.GONE;updatePanelArrows();glView.requestLayout()})
-  top.addView(action("إضافة +"){showAddMenu(it)})
+  top.addView(action("النماذج"){showAddMenu(it)})
+  top.addView(action("حفر"){nudgeSelectedHeight("الحفر", -1f)})
+  top.addView(action("رفع"){nudgeSelectedHeight("الرفع", 1f)})
+  top.addView(action("✓ تثبيت"){confirmPlacement()})
   top.addView(action("تحريك"){gizmo=!gizmo;toast(if(gizmo)"تم تفعيل تحريك المحاور" else "تم تفعيل تدوير الكاميرا")})
   playButton=action("▶ تجربة اللعب"){togglePlay()};top.addView(playButton)
   top.addView(action("الأصول"){showAssetBrowser()})
@@ -185,6 +188,24 @@ class MainActivity:Activity(){
  private fun showAddMenu(anchor:View){val m=PopupMenu(this,anchor);listOf("Cube","Sphere","Light","Camera").forEachIndexed{i,n->m.menu.add(n).setOnMenuItemClickListener{
   recordUndo();nativeAddEntity(i);val id=nextId++;val name=when(i){2->"Point Light_"+id;3->"Camera_"+id;else->n+"_"+id};names.add(name);ids[name]=id;select(name);saveProject();true
  }};m.show()}
+ private fun nudgeSelectedHeight(operation:String,direction:Float){
+  val id=ids[selected]?:run{toast("حدد نموذجاً أولاً");return}
+  val current=nativeGetTransform(id)
+  val amount=EditText(this).apply{hint="المسافة بالمتر";setText("0.5");inputType=8194}
+  AlertDialog.Builder(this).setTitle(operation+" النموذج").setMessage("أدخل مقدار الحركة على محور Y.").setView(amount)
+   .setNegativeButton("إلغاء",null).setPositiveButton("تطبيق"){_,_->
+    val distance=(amount.text.toString().toFloatOrNull()?:0.5f).coerceIn(0.01f,100f)
+    recordUndo();nativeSetPosition(id,current[0],current[1]+direction*distance,current[2])
+    refreshInspector();glView.requestRender();saveProject()
+    toast(if(direction<0)"تم خفض النموذج" else "تم رفع النموذج")
+   }.show()
+ }
+ private fun confirmPlacement(){
+  val id=ids[selected]?:run{toast("حدد نموذجاً لتثبيته");return}
+  recordUndo();nativeSetStatic(id,true);nativeSetVelocity(id,0f,0f,0f)
+  saveProject();refreshInspector();glView.requestRender()
+  toast("✓ تم تثبيت النموذج وإيقاف حركته الفيزيائية")
+ }
  private fun select(n:String){selected=n;ids[n]?.let{nativeSelectEntity(it)};inspectorName.text=n;rebuildHierarchy();refreshInspector()}
  private fun rebuildHierarchy(){hierarchy.removeAllViews();names.forEach{n->val row=label((if(n==selected)"◆ " else "◇ ")+n,11);row.setPadding(dp(7),dp(8),dp(2),dp(8));row.setBackgroundColor(if(n==selected)Color.rgb(35,62,77)else Color.TRANSPARENT);row.setOnClickListener{select(n)};hierarchy.addView(row)}}
  private fun editScript(){val n=selected;if(n.isBlank()||ids[n]==null)return;val e=EditText(this).apply{setText(scriptsByEntity[n]?:"// أوامر العنصر\\n// الحركة والتفاعل\\n");minLines=8;gravity=Gravity.TOP;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE};AlertDialog.Builder(this).setTitle("برمجة: $n").setView(e).setNeutralButton("نسخ",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();scriptsByEntity[n]=e.text.toString();saveProject()}.show().also{d->d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("script",e.text));toast("تم نسخ الكود")}}}

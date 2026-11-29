@@ -77,6 +77,18 @@ int main(){
  assert(light.directionToLight.y>0.0f&&std::fabs(light.intensity-1.15f)<1e-5f);
  assert(light.ambientIntensity>0.0f&&light.color.x>0.0f);
 
+ // Editor placement confirmation keeps the chosen transform and freezes physics.
+ Engine placement;
+ const auto placed=placement.GetScene().Add(EntityKind::Cube,{1,2,3});
+ placement.SetPosition(placed,{1.5f,4.0f,-2.0f});
+ placement.SetStatic(placed,true);
+ placement.SetVelocity(placed,{0,0,0});
+ const auto* placedEntity=placement.GetScene().Find(placed);
+ assert(placedEntity&&placedEntity->body.isStatic);
+ assert(std::fabs(placedEntity->transform.position.x-1.5f)<1e-5f);
+ assert(std::fabs(placedEntity->transform.position.y-4.0f)<1e-5f);
+ assert(std::fabs(placedEntity->transform.position.z+2.0f)<1e-5f);
+
  // Physics parameters are retained on the selected entity.
  Engine properties;
  const auto body=properties.GetScene().Add(EntityKind::Sphere,{1,2,3});
