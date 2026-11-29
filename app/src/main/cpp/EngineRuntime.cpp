@@ -32,7 +32,7 @@ bool TerrainHeightfield::Sculpt(float worldX,float worldZ,float radius,float str
   if(dist>radius)continue;const float t=std::clamp(dist/radius,0.0f,1.0f),falloff=1.0f-t*t*(3.0f-2.0f*t);
   heights_[Index(static_cast<std::uint32_t>(x),static_cast<std::uint32_t>(z))]+=strength*falloff;changed=true;
  }
- if(changed)RebuildNormals();return changed;
+ if(changed){RebuildNormals();++revision_;}return changed;
 }
 void TerrainHeightfield::RebuildNormals(){
  const float sx=width_/(columns_-1),sz=depth_/(rows_-1);

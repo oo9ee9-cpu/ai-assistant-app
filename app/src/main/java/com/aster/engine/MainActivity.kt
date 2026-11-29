@@ -31,6 +31,8 @@ class MainActivity:Activity(){
  private external fun nativeImportModel(path:String,entityId:Int,autoScale:Boolean):String
  private external fun nativeSetPbrTextures(id:Int,albedo:String,normal:String,roughness:String,ao:String):String
  private external fun nativeSetPbrTiling(id:Int,value:Float)
+ private external fun nativeSetTerrainBrush(x:Float,y:Float,radius:Float,raise:Boolean)
+ private external fun nativeSculptTerrain(x:Float,y:Float,strength:Float):Boolean
  private external fun nativeResetScene()
  private external fun nativeStartEngine()
  private external fun nativeStopEngine()
@@ -95,6 +97,10 @@ class MainActivity:Activity(){
  private var playing=false
  private lateinit var playButton:TextView
  private var gizmo=true
+ private var terrainEdit=false
+ private var brushRadius=2f
+ private var brushStrength=.45f
+ private var brushRaise=true
  private val bg=Color.rgb(12,17,25);private val panel=Color.rgb(21,29,40);private val head=Color.rgb(16,23,33)
  private val muted=Color.rgb(145,160,180);private val white=Color.rgb(231,238,247);private val cyan=Color.rgb(94,190,220)
 
@@ -145,6 +151,8 @@ class MainActivity:Activity(){
   top.addView(action("حفر"){nudgeSelectedHeight("الحفر", -1f)})
   top.addView(action("رفع"){nudgeSelectedHeight("الرفع", 1f)})
   top.addView(action("✓ تثبيت"){confirmPlacement()})
+  top.addView(action("⛰ تضاريس"){terrainEdit=!terrainEdit;toast(if(terrainEdit)"اسحب على الأرض لتشكيل التضاريس" else "تم إيقاف تعديل التضاريس");glView.requestRender()})
+  top.addView(action("الفرشاة"){editTerrainBrush()})
   top.addView(action("تحريك"){gizmo=!gizmo;toast(if(gizmo)"تم تفعيل تحريك المحاور" else "تم تفعيل تدوير الكاميرا")})
   playButton=action("▶ تجربة اللعب"){togglePlay()};top.addView(playButton)
   top.addView(action("الأصول"){showAssetBrowser()})
@@ -199,6 +207,13 @@ class MainActivity:Activity(){
     refreshInspector();glView.requestRender();saveProject()
     toast(if(direction<0)"تم خفض النموذج" else "تم رفع النموذج")
    }.show()
+ }
+ private fun editTerrainBrush(){
+  val radius=EditText(this).apply{hint="Radius (0.25 - 12 m)";setText(brushRadius.toString());inputType=8194}
+  val strength=EditText(this).apply{hint="Strength (0.01 - 3 m)";setText(brushStrength.toString());inputType=8194}
+  val mode=android.widget.CheckBox(this).apply{text="رفع الأرض (إلغاء التحديد للحفر)";isChecked=brushRaise}
+  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(12),0,dp(12),0);addView(radius);addView(strength);addView(mode)}
+  AlertDialog.Builder(this).setTitle("إعدادات فرشاة التضاريس").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("تطبيق"){_,_->brushRadius=(radius.text.toString().toFloatOrNull()?:2f).coerceIn(.25f,12f);brushStrength=(strength.text.toString().toFloatOrNull()?:.45f).coerceIn(.01f,3f);brushRaise=mode.isChecked;glView.requestRender()}.show()
  }
  private fun confirmPlacement(){
   val id=ids[selected]?:run{toast("حدد نموذجاً لتثبيته");return}
@@ -377,10 +392,10 @@ class MainActivity:Activity(){
     override fun onDrawFrame(gl:GL10?){val now=System.nanoTime();nativeRender(((now-last)/1e9).toFloat().coerceIn(0f,.1f));last=now}
    });renderMode=RENDERMODE_CONTINUOUSLY
    setOnTouchListener{_,e->when(e.actionMasked){
-    MotionEvent.ACTION_DOWN->{x0=e.x;y0=e.y;downX=e.x;downY=e.y;touchMoved=false;activeAxis=if(!playing&&gizmo)nativePickGizmoAxis(e.x,e.y)else 0;true}
+    MotionEvent.ACTION_DOWN->{x0=e.x;y0=e.y;downX=e.x;downY=e.y;touchMoved=false;activeAxis=if(!playing&&!terrainEdit&&gizmo)nativePickGizmoAxis(e.x,e.y)else 0;if(terrainEdit&&!playing)glView.queueEvent{nativeSetTerrainBrush(e.x,e.y,brushRadius,brushRaise)};true}
     MotionEvent.ACTION_POINTER_DOWN->{oldDist=dist(e);x0=midX(e);y0=midY(e);true}
-    MotionEvent.ACTION_MOVE->{if(e.pointerCount>=2){touchMoved=true;val d=dist(e);if(oldDist>0&&d>0)nativeZoom(oldDist/d);nativePan(midX(e)-x0,midY(e)-y0);oldDist=d;x0=midX(e);y0=midY(e)}else{val totalX=e.x-downX;val totalY=e.y-downY;if(kotlin.math.hypot(totalX,totalY)>resources.displayMetrics.density*8)touchMoved=true;if(touchMoved){val dx=e.x-x0;val dy=e.y-y0;if(playing){nativePlayLook(dx,dy)}else{if(activeAxis!=0)nativeDragGizmoAxis(activeAxis,dx,dy)else nativeOrbit(dx,dy)};x0=e.x;y0=e.y}};requestRender();true}
-    MotionEvent.ACTION_UP->{if(!touchMoved&&e.pointerCount==1){val hit=nativePickEntity(e.x,e.y);val name=ids.entries.firstOrNull{it.value==hit}?.key;if(name!=null)runOnUiThread{select(name)}};oldDist=0f;activeAxis=0;true}
+    MotionEvent.ACTION_MOVE->{if(terrainEdit&&!playing&&e.pointerCount==1){val moved=kotlin.math.hypot(e.x-downX,e.y-downY)>resources.displayMetrics.density*3;if(moved)touchMoved=true;glView.queueEvent{nativeSetTerrainBrush(e.x,e.y,brushRadius,brushRaise);if(moved)nativeSculptTerrain(e.x,e.y,if(brushRaise)brushStrength else -brushStrength)}}else if(e.pointerCount>=2){touchMoved=true;val d=dist(e);if(oldDist>0&&d>0)nativeZoom(oldDist/d);nativePan(midX(e)-x0,midY(e)-y0);oldDist=d;x0=midX(e);y0=midY(e)}else{val totalX=e.x-downX;val totalY=e.y-downY;if(kotlin.math.hypot(totalX,totalY)>resources.displayMetrics.density*8)touchMoved=true;if(touchMoved){val dx=e.x-x0;val dy=e.y-y0;if(playing){nativePlayLook(dx,dy)}else{if(activeAxis!=0)nativeDragGizmoAxis(activeAxis,dx,dy)else nativeOrbit(dx,dy)};x0=e.x;y0=e.y}};requestRender();true}
+    MotionEvent.ACTION_UP->{if(!touchMoved&&e.pointerCount==1&&!terrainEdit){val hit=nativePickEntity(e.x,e.y);val name=ids.entries.firstOrNull{it.value==hit}?.key;if(name!=null)runOnUiThread{select(name)}};oldDist=0f;activeAxis=0;true}
     MotionEvent.ACTION_CANCEL->{oldDist=0f;activeAxis=0;true};else->true
    }}
   }

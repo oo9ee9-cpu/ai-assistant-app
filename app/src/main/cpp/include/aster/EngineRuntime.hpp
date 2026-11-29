@@ -30,13 +30,13 @@ public:
  TerrainHeightfield(std::uint32_t columns=65,std::uint32_t rows=65,float width=28.0f,float depth=28.0f);
  std::uint32_t Columns()const{return columns_;}std::uint32_t Rows()const{return rows_;}
  float Width()const{return width_;}float Depth()const{return depth_;}
- const std::vector<float>& Heights()const{return heights_;}const std::vector<Vec3>& Normals()const{return normals_;}
+ const std::vector<float>& Heights()const{return heights_;}const std::vector<Vec3>& Normals()const{return normals_;}std::uint64_t Revision()const{return revision_;}
  bool SampleHeight(float worldX,float worldZ,float& height)const;
  bool Sculpt(float worldX,float worldZ,float radius,float strength);
  void RebuildNormals();
  void BuildMesh(std::vector<TerrainVertex>& vertices,std::vector<std::uint32_t>& indices)const;
 private:
- std::uint32_t columns_,rows_;float width_,depth_;std::vector<float> heights_;std::vector<Vec3> normals_;
+ std::uint32_t columns_,rows_;float width_,depth_;std::vector<float> heights_;std::vector<Vec3> normals_;std::uint64_t revision_{1};
  std::size_t Index(std::uint32_t x,std::uint32_t z)const{return static_cast<std::size_t>(z)*columns_+x;}
 };
 struct DirectionalLight{Vec3 directionToLight{-0.45f,0.82f,0.34f};Vec3 color{1.0f,0.98f,0.94f};float intensity{1.15f};Vec3 ambientColor{0.72f,0.82f,1.0f};float ambientIntensity{0.72f};};
