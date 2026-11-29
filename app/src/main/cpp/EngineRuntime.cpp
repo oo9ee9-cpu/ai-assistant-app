@@ -47,7 +47,7 @@ void TerrainHeightfield::BuildMesh(std::vector<TerrainVertex>&vertices,std::vect
  for(std::uint32_t z=0;z<rows_;++z)for(std::uint32_t x=0;x<columns_;++x){const float u=static_cast<float>(x)/(columns_-1),v=static_cast<float>(z)/(rows_-1);vertices.push_back({{-width_*0.5f+u*width_,heights_[Index(x,z)],-depth_*0.5f+v*depth_},normals_[Index(x,z)],u,v});}
  for(std::uint32_t z=0;z<rows_-1;++z)for(std::uint32_t x=0;x<columns_-1;++x){const auto a=static_cast<std::uint32_t>(Index(x,z)),b=static_cast<std::uint32_t>(Index(x+1,z)),c=static_cast<std::uint32_t>(Index(x,z+1)),d=static_cast<std::uint32_t>(Index(x+1,z+1));indices.insert(indices.end(),{a,c,b,b,c,d});}
 }
-\nEntityId Scene::Add(EntityKind k,Vec3 p){
+EntityId Scene::Add(EntityKind k,Vec3 p){
  Entity e{};e.id=nextId_++;e.kind=k;e.transform.position=p;
  if(k==EntityKind::Light||k==EntityKind::Camera){e.body.isStatic=true;e.body.useGravity=false;}
  entities_.push_back(e);return e.id;
@@ -66,9 +66,11 @@ Vec3 PhysicsWorld::HalfExtents(const Entity&e){
 void PhysicsWorld::ResolveGround(Entity&e,const TerrainHeightfield& terrain){
  if(!IsBody(e))return;
  const Vec3 half=HalfExtents(e);
+ float groundHeight=0.0f;
+ const bool overTerrain=terrain.SampleHeight(e.transform.position.x,e.transform.position.z,groundHeight);
  const float bottom=e.transform.position.y-half.y;
- if(bottom<0.0f){
-  e.transform.position.y=half.y;
+ if(overTerrain&&bottom<groundHeight){
+  e.transform.position.y=groundHeight+half.y;
   if(e.body.velocity.y<0.0f)e.body.velocity.y=-e.body.velocity.y*e.body.restitution;
   if(std::fabs(e.body.velocity.y)<0.12f)e.body.velocity.y=0.0f;
   const float damping=std::clamp(1.0f-e.body.friction*0.08f,0.0f,1.0f);
@@ -149,7 +151,7 @@ void PhysicsWorld::Step(Scene&s,float dt){
  for(std::size_t i=0;i<entities.size();++i)
   for(std::size_t j=i+1;j<entities.size();++j)
    ResolvePair(entities[i],entities[j]);
- for(auto&e:entities)if(IsBody(e)&&!e.body.isStatic)ResolveGround(e);
+ for(auto&e:entities)if(IsBody(e)&&!e.body.isStatic)ResolveGround(e,s.Terrain())
 }
 void Engine::Start(){
  if(running_)return;
