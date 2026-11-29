@@ -3,6 +3,7 @@
 #include <GLES3/gl3.h>
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -113,16 +114,6 @@ Mat4 OpenGLES3Renderer::ViewProjection()const{
  Mat4 view=Mat4::LookAt(engine_->CameraPosition(),engine_->CameraTarget(),{0,1,0});
  return projection*view;
 }
-bool OpenGLES3Renderer::ScreenToTerrain(float sx,float sy,Vec3& hit)const{
- if(!scene_||!engine_||height_<=0)return false;
- const float nx=2*sx/width_-1,ny=1-2*sy/height_;const Vec3 origin=engine_->CameraPosition(),forward=(engine_->CameraTarget()-origin).Normalized(),right=Vec3::Cross(forward,{0,1,0}).Normalized(),up=Vec3::Cross(right,forward).Normalized();
- const float t=std::tan(.41f);const Vec3 ray=(forward+right*(nx*t*float(width_)/float(height_))+up*(ny*t)).Normalized();if(ray.y>=-.0001f)return false;
- const auto& terrain=scene_->Terrain();for(float d=.05f;d<120;d+=.15f){Vec3 p=origin+ray*d;float h=0;if(terrain.SampleHeight(p.x,p.z,h)&&p.y<=h+.04f){hit={p.x,h+.025f,p.z};return true;}}return false;
-}
-void OpenGLES3Renderer::SetBrushPreview(float x,float y,float radius,bool raise){Vec3 p;if(ScreenToTerrain(x,y,p)){brushPosition_=p;brushRadius_=std::clamp(radius,.25f,12.0f);brushVisible_=true;brushRaise_=raise;}else brushVisible_=false;}
-bool OpenGLES3Renderer::SculptAtScreen(float x,float y,float strength){Vec3 p;if(!ScreenToTerrain(x,y,p))return false;return const_cast<TerrainHeightfield&>(scene_->Terrain()).Sculpt(p.x,p.z,brushRadius_,strength);}
-bool OpenGLES3Renderer::UpdateBrush(float x,float y,float radius,bool raise){SetBrushPreview(x,y,radius,raise);return brushVisible_;}
-bool OpenGLES3Renderer::SculptTerrain(float x,float y,float strength){return SculptAtScreen(x,y,strength);}
 void OpenGLES3Renderer::Initialize(){
  program_=LinkProgram(meshVertex,meshFragment);lineProgram_=LinkProgram(lineVertex,lineFragment);
  if(!program_||!lineProgram_)return;
@@ -203,7 +194,6 @@ void OpenGLES3Renderer::DrawLines(const Mat4&vp){
   }
  }
  const Entity*e=scene_->Find(engine_->Selected());const Vec3 o=e?e->transform.position:Vec3{};
- if(brushVisible_){for(int i=0;i<64;++i){float a=i*6.2831853f/64,b=(i+1)*6.2831853f/64;Vec3 p{brushPosition_.x+std::cos(a)*brushRadius_,brushPosition_.y+.02f,brushPosition_.z+std::sin(a)*brushRadius_},q{brushPosition_.x+std::cos(b)*brushRadius_,brushPosition_.y+.02f,brushPosition_.z+std::sin(b)*brushRadius_};appendLine(overlayData,p,q,brushRaise_?Vec3{.15f,1,.35f}:Vec3{1,.25f,.18f});}}
  appendLine(overlayData,o,o+Vec3{1.5f,0,0},{1,.12f,.12f});
  appendLine(overlayData,o,o+Vec3{0,1.5f,0},{.12f,1,.2f});
  appendLine(overlayData,o,o+Vec3{0,0,1.5f},{.15f,.45f,1});
@@ -229,22 +219,7 @@ void OpenGLES3Renderer::RenderFrame(){
  glClearColor(.34f,.52f,.68f,1.0f);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  if(!scene_||!engine_||!program_)return;
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);glFrontFace(GL_CCW);
- const Mat4 vp=ViewProjection();
- const TerrainHeightfield& terrain=scene_->Terrain();
- if(!terrainVao_||terrainRevision_!=terrain.Revision()){
-  std::vector<TerrainVertex> vertices;std::vector<std::uint32_t> indices;terrain.BuildMesh(vertices,indices);
-  if(!terrainVao_){glGenVertexArrays(1,&terrainVao_);glGenBuffers(1,&terrainVbo_);glGenBuffers(1,&terrainEbo_);}
-  glBindVertexArray(terrainVao_);glBindBuffer(GL_ARRAY_BUFFER,terrainVbo_);glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(TerrainVertex),vertices.data(),GL_DYNAMIC_DRAW);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,terrainEbo_);glBufferData(GL_ELEMENT_ARRAY_BUFFER,indices.size()*sizeof(std::uint32_t),indices.data(),GL_DYNAMIC_DRAW);
-  glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),reinterpret_cast<void*>(offsetof(TerrainVertex,position)));
-  glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),reinterpret_cast<void*>(offsetof(TerrainVertex,normal)));
-  glEnableVertexAttribArray(2);glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(TerrainVertex),reinterpret_cast<void*>(offsetof(TerrainVertex,u)));
-  terrainIndexCount_=static_cast<int>(indices.size());terrainRevision_=terrain.Revision();glBindVertexArray(0);
- }
- glUseProgram(program_);const DirectionalLight& light=scene_->Directional();const Vec3 lightDirection=light.directionToLight.Normalized();glUniform3f(lightDirection_,lightDirection.x,lightDirection.y,lightDirection.z);glUniform3f(lightColor_,std::clamp(light.color.x,0.0f,4.0f),std::clamp(light.color.y,0.0f,4.0f),std::clamp(light.color.z,0.0f,4.0f));glUniform1f(lightIntensity_,std::clamp(light.intensity,0.0f,4.0f));glUniform3f(ambientColor_,std::clamp(light.ambientColor.x,0.0f,2.0f),std::clamp(light.ambientColor.y,0.0f,2.0f),std::clamp(light.ambientColor.z,0.0f,2.0f));glUniform1f(ambientIntensity_,std::clamp(light.ambientIntensity,0.0f,1.5f));const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);glBindVertexArray(terrainVao_);const Mat4 terrainModel=Mat4::Translation({0,.025f,0}),terrainMvp=vp*terrainModel;
- glUniformMatrix4fv(mvp_,1,GL_FALSE,terrainMvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,terrainModel.m);glUniform1i(selected_,0);glUniform1i(glGetUniformLocation(program_,"uIsGround"),1);
- glUniform1f(metallic_,0);glUniform1f(roughness_,.92f);glUniform4f(baseColor_,.30f,.38f,.34f,1);glUniform1i(hasTexture_,0);glUniform1i(hasNormal_,0);glUniform1i(hasRough_,0);glUniform1i(hasAo_,0);glUniform1f(tiling_,1);
- glDrawElements(GL_TRIANGLES,terrainIndexCount_,GL_UNSIGNED_INT,nullptr);glBindVertexArray(vao_);
+ const Mat4 vp=ViewProjection();glUseProgram(program_);const DirectionalLight& light=scene_->Directional();const Vec3 lightDirection=light.directionToLight.Normalized();glUniform3f(lightDirection_,lightDirection.x,lightDirection.y,lightDirection.z);glUniform3f(lightColor_,std::clamp(light.color.x,0.0f,4.0f),std::clamp(light.color.y,0.0f,4.0f),std::clamp(light.color.z,0.0f,4.0f));glUniform1f(lightIntensity_,std::clamp(light.intensity,0.0f,4.0f));glUniform3f(ambientColor_,std::clamp(light.ambientColor.x,0.0f,2.0f),std::clamp(light.ambientColor.y,0.0f,2.0f),std::clamp(light.ambientColor.z,0.0f,2.0f));glUniform1f(ambientIntensity_,std::clamp(light.ambientIntensity,0.0f,1.5f));const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);glBindVertexArray(vao_);
  for(const Entity&e:scene_->Entities()){
   if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
   const Mat4 model=Mat4::Translation(e.transform.position)*Mat4::RotationZ(e.transform.rotation.z)*Mat4::RotationY(e.transform.rotation.y)*Mat4::RotationX(e.transform.rotation.x)*Mat4::Scale(e.transform.scale);
@@ -306,6 +281,6 @@ void OpenGLES3Renderer::Shutdown(){
  for(auto& e:pbr_)for(GLuint t:{e.second.albedo,e.second.normal,e.second.roughness,e.second.ao})if(t)glDeleteTextures(1,&t);pbr_.clear();for(auto& m:imported_)for(auto& p:m->primitives){if(p.ebo)glDeleteBuffers(1,&p.ebo);if(p.vbo)glDeleteBuffers(1,&p.vbo);if(p.vao)glDeleteVertexArrays(1,&p.vao);}imported_.clear();if(vbo_)glDeleteBuffers(1,&vbo_);if(vao_)glDeleteVertexArrays(1,&vao_);
  if(sphereVbo_)glDeleteBuffers(1,&sphereVbo_);if(sphereVao_)glDeleteVertexArrays(1,&sphereVao_);
  if(program_)glDeleteProgram(program_);if(lineProgram_)glDeleteProgram(lineProgram_);
- vbo_=vao_=sphereVbo_=sphereVao_=program_=lineProgram_=0;sphereVertexCount_=0;if(terrainEbo_)glDeleteBuffers(1,&terrainEbo_);if(terrainVbo_)glDeleteBuffers(1,&terrainVbo_);if(terrainVao_)glDeleteVertexArrays(1,&terrainVao_);terrainEbo_=terrainVbo_=terrainVao_=0;terrainIndexCount_=0;terrainRevision_=0;brushVisible_=false;
+ vbo_=vao_=sphereVbo_=sphereVao_=program_=lineProgram_=0;sphereVertexCount_=0;
 }
 }
