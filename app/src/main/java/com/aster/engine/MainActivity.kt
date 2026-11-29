@@ -394,7 +394,7 @@ class MainActivity:Activity(){
    selected=playerEntry.first
    nativeSelectEntity(cameraTarget)
    saveProject()
-   if(cameraTarget>0){selected=playerEntry!!.key;nativeSelectEntity(cameraTarget)}
+   if(cameraTarget>0){nativeSelectEntity(cameraTarget)}
    nativeStartEngine();if(cameraTarget>0)nativeSetThirdPerson(cameraTarget,true)
    playing=true;playButton.text="↩ العودة إلى التطوير";status.visibility=View.GONE
    for(i in 0 until editorTop.childCount){val child=editorTop.getChildAt(i);child.visibility=if(child===playButton)View.VISIBLE else View.GONE}
