@@ -49,6 +49,7 @@ class MainActivity:Activity(){
  private external fun nativePickEntity(x:Float,y:Float):Int
  private external fun nativeDragGizmoAxis(axis:Int,dx:Float,dy:Float)
  private external fun nativeSetPosition(id:Int,x:Float,y:Float,z:Float)
+ private external fun nativeSetEntityScript(id:Int,script:String)
  private external fun nativeSetScale(id:Int,x:Float,y:Float,z:Float)
  private external fun nativeSetRotation(id:Int,x:Float,y:Float,z:Float)
  private external fun nativeSetStatic(id:Int,value:Boolean)
@@ -256,7 +257,12 @@ class MainActivity:Activity(){
  }
  private fun select(n:String){selected=n;ids[n]?.let{nativeSelectEntity(it)};inspectorName.text=n;rebuildHierarchy();refreshInspector()}
  private fun rebuildHierarchy(){hierarchy.removeAllViews();names.forEach{n->val row=label((if(n==selected)"◆ " else "◇ ")+n,11);row.setPadding(dp(7),dp(8),dp(2),dp(8));row.setBackgroundColor(if(n==selected)Color.rgb(35,62,77)else Color.TRANSPARENT);row.setOnClickListener{select(n)};hierarchy.addView(row)}}
- private fun editScript(){val n=selected;if(n.isBlank()||ids[n]==null)return;val e=EditText(this).apply{setText(scriptsByEntity[n]?:"// أوامر العنصر\\n// الحركة والتفاعل\\n");minLines=8;gravity=Gravity.TOP;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE};AlertDialog.Builder(this).setTitle("برمجة: $n").setView(e).setNeutralButton("نسخ",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();scriptsByEntity[n]=e.text.toString();saveProject()}.show().also{d->d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("script",e.text));toast("تم نسخ الكود")}}}
+ private fun editScript(){
+  val n=selected;val id=ids[n]?:return
+  val example="// أوامر تعمل كل إطار أثناء اللعب (القيم بالمتر/الثانية)\n// move(x,y,z) — حركة مستمرة\n// rotate(x,y,z) — دوران مستمر\n// set_position(x,y,z) — تحديد الموقع\n// set_scale(x,y,z) — تحديد الحجم\n// set_velocity(x,y,z) — سرعة فيزيائية\nrotate(0, 1, 0)"
+  val e=EditText(this).apply{setText(scriptsByEntity[n]?:example);minLines=10;gravity=Gravity.TOP;inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE;typeface=android.graphics.Typeface.MONOSPACE}
+  AlertDialog.Builder(this).setTitle("برمجة: $n").setMessage("أوامر المحرك: move / rotate / set_position / set_scale / set_velocity\nكل أمر في سطر مستقل ويُنفذ على هذا الكيان أثناء اللعب.").setView(e).setNeutralButton("نسخ",null).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();scriptsByEntity[n]=e.text.toString();nativeSetEntityScript(id,e.text.toString());saveProject();toast("تم حفظ وربط سكربت $n")}.show().also{d->d.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener{(getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("script",e.text));toast("تم نسخ الكود")}}
+ }
  private fun editComponentsMaterial(){val n=selected;if(n.isBlank()||ids[n]==null)return;val c=componentsByEntity[n]?:JSONObject();val m=materialsByEntity[n]?:JSONObject();val mesh=android.widget.CheckBox(this).apply{text="عرض المجسم";isChecked=c.optBoolean("MeshRenderer",modelByEntity.containsKey(n))};val phys=android.widget.CheckBox(this).apply{text="الفيزياء";isChecked=c.optBoolean("Physics",true)};val script=android.widget.CheckBox(this).apply{text="البرمجة";isChecked=c.optBoolean("Script",scriptsByEntity.containsKey(n))};val color=EditText(this).apply{hint="لون الخامة #RRGGBB";setText(m.optString("baseColor","#50BFD8"))};val metal=EditText(this).apply{hint="المعدنية 0..1";setText(m.optDouble("metallic",0.0).toString());inputType=8194};val rough=EditText(this).apply{hint="الخشونة 0..1";setText(m.optDouble("roughness",.72).toString());inputType=8194};val box=LinearLayout(this).apply{orientation=1;addView(mesh);addView(phys);addView(script);addView(color);addView(metal);addView(rough)};AlertDialog.Builder(this).setTitle("مكونات وخامة: $n").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("حفظ"){_,_->recordUndo();componentsByEntity[n]=JSONObject().put("Transform",true).put("MeshRenderer",mesh.isChecked).put("Physics",phys.isChecked).put("Script",script.isChecked);materialsByEntity[n]=JSONObject().put("baseColor",color.text.toString()).put("metallic",(metal.text.toString().toDoubleOrNull()?:0.0).coerceIn(0.0,1.0)).put("roughness",(rough.text.toString().toDoubleOrNull()?:.72).coerceIn(0.0,1.0));saveProject()}.show()}
  private fun refreshInspector(){val id=ids[selected];if(id==null){pos.text=if(selected=="Directional Light")"إضاءة المشهد • Directional Light" else "لا يوجد تحويل لهذا العنصر";scale.text="لا يوجد مجسم هندسي للضوء";return};val v=nativeGetTransform(id);pos.text="الموقع X %.2f Y %.2f Z %.2f".format(v[0],v[1],v[2]);scale.text="الحجم X %.2f Y %.2f Z %.2f".format(v[3],v[4],v[5])}
  private fun editVector(isScale:Boolean){val id=ids[selected]?:return;val v=nativeGetTransform(id);val off=if(isScale)3 else 0
@@ -394,6 +400,7 @@ class MainActivity:Activity(){
    selected=playerEntry.first
    nativeSelectEntity(cameraTarget)
    saveProject()
+   for((entityName,entityId) in ids){nativeSetEntityScript(entityId,if(componentsByEntity[entityName]?.optBoolean("Script",true)==false) "" else scriptsByEntity[entityName]?:"")}
    if(cameraTarget>0){nativeSelectEntity(cameraTarget)}
    nativeStartEngine();if(cameraTarget>0)nativeSetThirdPerson(cameraTarget,true)
    playing=true;playButton.text="↩ العودة إلى التطوير";status.visibility=View.GONE
