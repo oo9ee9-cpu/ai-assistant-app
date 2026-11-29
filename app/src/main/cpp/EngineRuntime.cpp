@@ -1,5 +1,7 @@
 #include "aster/EngineRuntime.hpp"
 #include <utility>
+#include <sstream>
+#include <cctype>
 namespace aster{
 Mat4 Mat4::Identity(){Mat4 r{};r.m[0]=r.m[5]=r.m[10]=r.m[15]=1;return r;}
 Mat4 Mat4::Perspective(float f,float a,float n,float z){Mat4 r{};float q=1/std::tan(f*.5f);r.m[0]=q/a;r.m[5]=q;r.m[10]=(z+n)/(n-z);r.m[11]=-1;r.m[14]=2*z*n/(n-z);return r;}
@@ -179,7 +181,28 @@ void Engine::Tick(double d){
  if(steps==maxSubsteps)accumulator_=std::min(accumulator_,fixedStep_);
  ++frames_;
 }
-void Engine::FixedUpdate(float dt){physics_.Step(scene_,dt);if(thirdPerson_){if(auto*p=scene_.Find(thirdPersonTarget_)){const Vec3 desired=p->transform.position+Vec3{0,1.25f,0};cameraTarget_=cameraTarget_+(desired-cameraTarget_)*std::clamp(dt*9.0f,0.0f,1.0f);cameraDistance_=std::clamp(cameraDistance_,3.2f,8.0f);cameraPitch_=std::clamp(cameraPitch_,0.08f,0.72f);}else thirdPerson_=false;}}
+void Engine::SetScript(EntityId id,const std::string& source){if(auto*e=scene_.Find(id))e->script=source;}
+void Engine::RunScripts(float dt){
+ for(auto&e:scene_.Entities()){
+  if(e.script.empty()||e.body.isStatic)continue;
+  std::istringstream lines(e.script);std::string line;
+  while(std::getline(lines,line)){
+   const auto comment=line.find("//");if(comment!=std::string::npos)line.erase(comment);
+   const auto hash=line.find('#');if(hash!=std::string::npos)line.erase(hash);
+   const auto open=line.find('('),close=line.find(')',open==std::string::npos?0:open);
+   if(open==std::string::npos||close==std::string::npos)continue;
+   std::string command=line.substr(0,open);command.erase(std::remove_if(command.begin(),command.end(),[](unsigned char ch){return std::isspace(ch)||ch==';';}),command.end());
+   std::string args=line.substr(open+1,close-open-1);std::replace(args.begin(),args.end(),',',' ');
+   std::istringstream values(args);float x=0,y=0,z=0;if(!(values>>x>>y>>z)||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z))continue;
+   if(command=="move"||command=="translate")e.transform.position+=Vec3{x,y,z}*dt;
+   else if(command=="rotate")e.transform.rotation+=Vec3{x,y,z}*dt;
+   else if(command=="set_position")e.transform.position={x,y,z};
+   else if(command=="set_scale")e.transform.scale={std::max(.05f,x),std::max(.05f,y),std::max(.05f,z)};
+   else if(command=="set_velocity"&&!e.body.isStatic)e.body.velocity={x,y,z};
+  }
+ }
+}
+void Engine::FixedUpdate(float dt){RunScripts(dt);physics_.Step(scene_,dt);if(thirdPerson_){if(auto*p=scene_.Find(thirdPersonTarget_)){const Vec3 desired=p->transform.position+Vec3{0,1.25f,0};cameraTarget_=cameraTarget_+(desired-cameraTarget_)*std::clamp(dt*9.0f,0.0f,1.0f);cameraDistance_=std::clamp(cameraDistance_,3.2f,8.0f);cameraPitch_=std::clamp(cameraPitch_,0.08f,0.72f);}else thirdPerson_=false;}}
 Vec3 Engine::CameraPosition()const{float cp=std::cos(cameraPitch_);return cameraTarget_+Vec3{std::sin(cameraYaw_)*cp,std::sin(cameraPitch_),std::cos(cameraYaw_)*cp}*cameraDistance_;}
 void Engine::Orbit(float dx,float dy){cameraYaw_-=dx*.008f;cameraPitch_=std::clamp(cameraPitch_+dy*.008f,-1.35f,1.35f);}
 void Engine::Pan(float dx,float dy){Vec3 forward=(cameraTarget_-CameraPosition()).Normalized();Vec3 right=Vec3::Cross(forward,{0,1,0}).Normalized();Vec3 up=Vec3::Cross(right,forward).Normalized();float s=cameraDistance_*.0018f;cameraTarget_+=right*(-dx*s)+up*(dy*s);}
