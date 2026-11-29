@@ -24,6 +24,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeZoom(
 extern "C" JNIEXPORT jint JNICALL Java_com_aster_engine_MainActivity_nativePickGizmoAxis(JNIEnv*,jobject,jfloat x,jfloat y){return renderer?renderer->PickGizmoAxis(x,y):0;}
 extern "C" JNIEXPORT jint JNICALL Java_com_aster_engine_MainActivity_nativePickEntity(JNIEnv*,jobject,jfloat x,jfloat y){return renderer?renderer->PickEntity(x,y):0;}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeDragGizmoAxis(JNIEnv*,jobject,jint a,jfloat x,jfloat y){if(renderer)renderer->DragGizmoAxis(a,x,y);}
+extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetEntityScript(JNIEnv*e,jobject,jint id,jstring script){engine.SetScript(static_cast<aster::EntityId>(id),utf(e,script));}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetPosition(JNIEnv*,jobject,jint id,jfloat x,jfloat y,jfloat z){engine.SetPosition(id,{x,y,z});}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetScale(JNIEnv*,jobject,jint id,jfloat x,jfloat y,jfloat z){engine.SetScale(id,{x,y,z});}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetRotation(JNIEnv*,jobject,jint id,jfloat x,jfloat y,jfloat z){if(auto*t=engine.GetScene().Find(id))t->transform.rotation={x,y,z};}
