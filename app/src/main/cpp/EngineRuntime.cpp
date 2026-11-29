@@ -10,7 +10,44 @@ Mat4 Mat4::RotationX(float a){Mat4 r=Identity();float c=std::cos(a),s=std::sin(a
 Mat4 Mat4::RotationY(float a){Mat4 r=Identity();float c=std::cos(a),s=std::sin(a);r.m[0]=c;r.m[2]=-s;r.m[8]=s;r.m[10]=c;return r;}
 Mat4 Mat4::RotationZ(float a){Mat4 r=Identity();float c=std::cos(a),s=std::sin(a);r.m[0]=c;r.m[1]=s;r.m[4]=-s;r.m[5]=c;return r;}
 Mat4 operator*(const Mat4&a,const Mat4&b){Mat4 r{};for(int c=0;c<4;c++)for(int y=0;y<4;y++)for(int k=0;k<4;k++)r.m[c*4+y]+=a.m[k*4+y]*b.m[c*4+k];return r;}
-EntityId Scene::Add(EntityKind k,Vec3 p){
+
+TerrainHeightfield::TerrainHeightfield(std::uint32_t columns,std::uint32_t rows,float width,float depth)
+ :columns_(std::max<std::uint32_t>(2,columns)),rows_(std::max<std::uint32_t>(2,rows)),width_(std::max(0.1f,width)),depth_(std::max(0.1f,depth)),heights_(static_cast<std::size_t>(columns_)*rows_,0.0f),normals_(heights_.size(),Vec3{0,1,0}){}
+bool TerrainHeightfield::SampleHeight(float worldX,float worldZ,float& height)const{
+ if(!std::isfinite(worldX)||!std::isfinite(worldZ))return false;
+ const float gx=(worldX/width_+0.5f)*static_cast<float>(columns_-1),gz=(worldZ/depth_+0.5f)*static_cast<float>(rows_-1);
+ if(gx<0.0f||gz<0.0f||gx>static_cast<float>(columns_-1)||gz>static_cast<float>(rows_-1))return false;
+ const auto x0=static_cast<std::uint32_t>(std::floor(gx)),z0=static_cast<std::uint32_t>(std::floor(gz)),x1=std::min(x0+1,columns_-1),z1=std::min(z0+1,rows_-1);
+ const float tx=gx-x0,tz=gz-z0,a=heights_[Index(x0,z0)]*(1-tx)+heights_[Index(x1,z0)]*tx,b=heights_[Index(x0,z1)]*(1-tx)+heights_[Index(x1,z1)]*tx;
+ height=a*(1-tz)+b*tz;return std::isfinite(height);
+}
+bool TerrainHeightfield::Sculpt(float worldX,float worldZ,float radius,float strength){
+ if(!std::isfinite(worldX)||!std::isfinite(worldZ)||!std::isfinite(radius)||!std::isfinite(strength)||radius<=0||strength==0)return false;
+ const float sx=width_/(columns_-1),sz=depth_/(rows_-1);
+ const int x0=std::max(0,static_cast<int>(std::floor(((worldX-radius)/width_+0.5f)*(columns_-1)))),x1=std::min(static_cast<int>(columns_)-1,static_cast<int>(std::ceil(((worldX+radius)/width_+0.5f)*(columns_-1))));
+ const int z0=std::max(0,static_cast<int>(std::floor(((worldZ-radius)/depth_+0.5f)*(rows_-1)))),z1=std::min(static_cast<int>(rows_)-1,static_cast<int>(std::ceil(((worldZ+radius)/depth_+0.5f)*(rows_-1))));
+ bool changed=false;
+ for(int z=z0;z<=z1;++z)for(int x=x0;x<=x1;++x){
+  const float px=-width_*0.5f+x*sx,pz=-depth_*0.5f+z*sz,dist=std::sqrt((px-worldX)*(px-worldX)+(pz-worldZ)*(pz-worldZ));
+  if(dist>radius)continue;const float t=std::clamp(dist/radius,0.0f,1.0f),falloff=1.0f-t*t*(3.0f-2.0f*t);
+  heights_[Index(static_cast<std::uint32_t>(x),static_cast<std::uint32_t>(z))]+=strength*falloff;changed=true;
+ }
+ if(changed)RebuildNormals();return changed;
+}
+void TerrainHeightfield::RebuildNormals(){
+ const float sx=width_/(columns_-1),sz=depth_/(rows_-1);
+ for(std::uint32_t z=0;z<rows_;++z)for(std::uint32_t x=0;x<columns_;++x){
+  const auto xl=x?x-1:x,xr=std::min(x+1,columns_-1),zd=z?z-1:z,zu=std::min(z+1,rows_-1);
+  const float dx=(heights_[Index(xr,z)]-heights_[Index(xl,z)])/((xr-xl)*sx>0?(xr-xl)*sx:sx),dz=(heights_[Index(x,zu)]-heights_[Index(x,zd)])/((zu-zd)*sz>0?(zu-zd)*sz:sz);
+  normals_[Index(x,z)]=Vec3{-dx,1,-dz}.Normalized();
+ }
+}
+void TerrainHeightfield::BuildMesh(std::vector<TerrainVertex>&vertices,std::vector<std::uint32_t>&indices)const{
+ vertices.clear();indices.clear();vertices.reserve(heights_.size());indices.reserve(static_cast<std::size_t>(columns_-1)*(rows_-1)*6);
+ for(std::uint32_t z=0;z<rows_;++z)for(std::uint32_t x=0;x<columns_;++x){const float u=static_cast<float>(x)/(columns_-1),v=static_cast<float>(z)/(rows_-1);vertices.push_back({{-width_*0.5f+u*width_,heights_[Index(x,z)],-depth_*0.5f+v*depth_},normals_[Index(x,z)],u,v});}
+ for(std::uint32_t z=0;z<rows_-1;++z)for(std::uint32_t x=0;x<columns_-1;++x){const auto a=static_cast<std::uint32_t>(Index(x,z)),b=static_cast<std::uint32_t>(Index(x+1,z)),c=static_cast<std::uint32_t>(Index(x,z+1)),d=static_cast<std::uint32_t>(Index(x+1,z+1));indices.insert(indices.end(),{a,c,b,b,c,d});}
+}
+\nEntityId Scene::Add(EntityKind k,Vec3 p){
  Entity e{};e.id=nextId_++;e.kind=k;e.transform.position=p;
  if(k==EntityKind::Light||k==EntityKind::Camera){e.body.isStatic=true;e.body.useGravity=false;}
  entities_.push_back(e);return e.id;
@@ -26,7 +63,7 @@ Vec3 PhysicsWorld::HalfExtents(const Entity&e){
          std::max(.025f,std::fabs(e.transform.scale.y)),
          std::max(.025f,std::fabs(e.transform.scale.z))};
 }
-void PhysicsWorld::ResolveGround(Entity&e){
+void PhysicsWorld::ResolveGround(Entity&e,const TerrainHeightfield& terrain){
  if(!IsBody(e))return;
  const Vec3 half=HalfExtents(e);
  const float bottom=e.transform.position.y-half.y;
@@ -107,7 +144,7 @@ void PhysicsWorld::Step(Scene&s,float dt){
   e.body.grounded=false;
   if(e.body.useGravity)e.body.velocity.y-=9.81f*dt;
   e.transform.position+=e.body.velocity*dt;
-  ResolveGround(e);
+  ResolveGround(e,s.Terrain());
  }
  for(std::size_t i=0;i<entities.size();++i)
   for(std::size_t j=i+1;j<entities.size();++j)

@@ -23,6 +23,22 @@ struct Mat4{
 };
 Mat4 operator*(const Mat4&,const Mat4&);
 struct Transform{Vec3 position{};Vec3 rotation{};Vec3 scale{1,1,1};};
+
+struct TerrainVertex{Vec3 position;Vec3 normal;float u{0},v{0};};
+class TerrainHeightfield{
+public:
+ TerrainHeightfield(std::uint32_t columns=65,std::uint32_t rows=65,float width=28.0f,float depth=28.0f);
+ std::uint32_t Columns()const{return columns_;}std::uint32_t Rows()const{return rows_;}
+ float Width()const{return width_;}float Depth()const{return depth_;}
+ const std::vector<float>& Heights()const{return heights_;}const std::vector<Vec3>& Normals()const{return normals_;}
+ bool SampleHeight(float worldX,float worldZ,float& height)const;
+ bool Sculpt(float worldX,float worldZ,float radius,float strength);
+ void RebuildNormals();
+ void BuildMesh(std::vector<TerrainVertex>& vertices,std::vector<std::uint32_t>& indices)const;
+private:
+ std::uint32_t columns_,rows_;float width_,depth_;std::vector<float> heights_;std::vector<Vec3> normals_;
+ std::size_t Index(std::uint32_t x,std::uint32_t z)const{return static_cast<std::size_t>(z)*columns_+x;}
+};
 struct DirectionalLight{Vec3 directionToLight{-0.45f,0.82f,0.34f};Vec3 color{1.0f,0.98f,0.94f};float intensity{1.15f};Vec3 ambientColor{0.72f,0.82f,1.0f};float ambientIntensity{0.72f};};
 using EntityId=std::uint32_t;
 enum class EntityKind:std::uint8_t{Cube,Sphere,Light,Camera};
@@ -32,9 +48,9 @@ struct RigidBody{
 };
 struct Entity{EntityId id{};EntityKind kind{EntityKind::Cube};Transform transform{};RigidBody body{};bool visible{true};};
 class Scene{
-public:EntityId Add(EntityKind,Vec3);bool Remove(EntityId);void Clear(){entities_.clear();nextId_=1;directionalLight_=DirectionalLight{};}DirectionalLight& Directional(){return directionalLight_;}const DirectionalLight& Directional()const{return directionalLight_;}std::vector<Entity>& Entities(){return entities_;}const std::vector<Entity>& Entities()const{return entities_;}
+public:EntityId Add(EntityKind,Vec3);bool Remove(EntityId);void Clear(){entities_.clear();nextId_=1;directionalLight_=DirectionalLight{};terrain_=TerrainHeightfield{};}TerrainHeightfield& Terrain(){return terrain_;}const TerrainHeightfield& Terrain()const{return terrain_;}DirectionalLight& Directional(){return directionalLight_;}const DirectionalLight& Directional()const{return directionalLight_;}std::vector<Entity>& Entities(){return entities_;}const std::vector<Entity>& Entities()const{return entities_;}
  Entity* Find(EntityId);const Entity* Find(EntityId)const;
-private:std::vector<Entity> entities_;EntityId nextId_{1};DirectionalLight directionalLight_{};
+private:std::vector<Entity> entities_;EntityId nextId_{1};DirectionalLight directionalLight_{};TerrainHeightfield terrain_{};
 };
 struct AssetRecord{std::uint32_t id{};std::string name,type;};
 class AssetRegistry{public:std::uint32_t Register(std::string,std::string);const AssetRecord* Find(const std::string&)const;private:std::uint32_t next_{1};std::unordered_map<std::string,AssetRecord> records_;};
@@ -44,7 +60,7 @@ public:
 private:
  static bool IsBody(const Entity&);
  static Vec3 HalfExtents(const Entity&);
- static void ResolveGround(Entity&);
+ static void ResolveGround(Entity&,const TerrainHeightfield&);
  static void ResolvePair(Entity&,Entity&);
 };
 class Engine{

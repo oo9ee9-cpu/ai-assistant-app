@@ -17,7 +17,24 @@ int main(){
  assert(std::fabs(e.GetScene().Find(falling)->transform.position.y-4.0f)<1e-5f);
  assert(beforeStop<4.0f);
 
- // A dynamic cube collides with a static cube and does not pass through it.
+
+ // Editable terrain heightfield drives the same surface used by rigid-body collision.
+ Engine terrainEngine;auto& terrain=terrainEngine.GetScene().Terrain();float initialHeight=9.0f;
+ assert(terrain.SampleHeight(0,0,initialHeight)&&std::fabs(initialHeight)<1e-5f);
+ assert(terrain.Sculpt(0,0,3.0f,2.0f));float raised=0;
+ assert(terrain.SampleHeight(0,0,raised)&&std::fabs(raised-2.0f)<1e-4f);
+ assert(terrain.Normals().size()==static_cast<std::size_t>(terrain.Columns())*terrain.Rows());
+ const auto normalIndex=static_cast<std::size_t>(terrain.Rows()/2)*terrain.Columns()+terrain.Columns()/2+1;
+ const Vec3 terrainNormal=terrain.Normals()[normalIndex];
+ assert(std::fabs(Vec3::Dot(terrainNormal,terrainNormal)-1.0f)<1e-4f&&terrainNormal.y>0&&terrainNormal.y<1);
+ std::vector<TerrainVertex> terrainVertices;std::vector<std::uint32_t> terrainIndices;terrain.BuildMesh(terrainVertices,terrainIndices);
+ assert(terrainVertices.size()==static_cast<std::size_t>(terrain.Columns())*terrain.Rows());
+ assert(terrainIndices.size()==static_cast<std::size_t>(terrain.Columns()-1)*(terrain.Rows()-1)*6);
+ const auto terrainCube=terrainEngine.GetScene().Add(EntityKind::Cube,{0,5,0});
+ terrainEngine.Start();Step(terrainEngine,180);const auto* terrainLanded=terrainEngine.GetScene().Find(terrainCube);
+ assert(terrainLanded&&terrainLanded->body.grounded&&terrainLanded->transform.position.y>=2.99f&&terrainLanded->transform.position.y<=3.02f);
+ terrainEngine.Stop();
+\n // A dynamic cube collides with a static cube and does not pass through it.
  Engine collision;
  const auto wall=collision.GetScene().Add(EntityKind::Cube,{0,1,0});
  collision.SetStatic(wall,true);
