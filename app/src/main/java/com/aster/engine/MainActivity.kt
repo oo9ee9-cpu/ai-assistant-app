@@ -101,6 +101,8 @@ class MainActivity:Activity(){
  private var brushRadius=2f
  private var brushStrength=.45f
  private var brushRaise=true
+ private var lastBrushX=0f
+ private var lastBrushY=0f
  private val bg=Color.rgb(12,17,25);private val panel=Color.rgb(21,29,40);private val head=Color.rgb(16,23,33)
  private val muted=Color.rgb(145,160,180);private val white=Color.rgb(231,238,247);private val cyan=Color.rgb(94,190,220)
 
