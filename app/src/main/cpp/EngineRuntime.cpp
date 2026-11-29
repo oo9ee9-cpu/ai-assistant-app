@@ -173,6 +173,8 @@ void Engine::Stop(){
 }
 void Engine::Tick(double d){
  if(!running_)return;if(!std::isfinite(d)||d<0)d=0;
+ const float frameDt=static_cast<float>(std::clamp(d,0.0,0.1));
+ if(frameDt>0.0f)RunScripts(frameDt);
  accumulator_+=std::min(d,.25);
  int steps=0;constexpr int maxSubsteps=8;
  while(accumulator_>=fixedStep_&&steps<maxSubsteps){
@@ -184,7 +186,7 @@ void Engine::Tick(double d){
 void Engine::SetScript(EntityId id,const std::string& source){if(auto*e=scene_.Find(id))e->script=source;}
 void Engine::RunScripts(float dt){
  for(auto&e:scene_.Entities()){
-  if(e.script.empty()||e.body.isStatic)continue;
+  if(e.script.empty())continue;
   std::istringstream lines(e.script);std::string line;
   while(std::getline(lines,line)){
    const auto comment=line.find("//");if(comment!=std::string::npos)line.erase(comment);
@@ -202,7 +204,7 @@ void Engine::RunScripts(float dt){
   }
  }
 }
-void Engine::FixedUpdate(float dt){RunScripts(dt);physics_.Step(scene_,dt);if(thirdPerson_){if(auto*p=scene_.Find(thirdPersonTarget_)){const Vec3 desired=p->transform.position+Vec3{0,1.25f,0};cameraTarget_=cameraTarget_+(desired-cameraTarget_)*std::clamp(dt*9.0f,0.0f,1.0f);cameraDistance_=std::clamp(cameraDistance_,3.2f,8.0f);cameraPitch_=std::clamp(cameraPitch_,0.08f,0.72f);}else thirdPerson_=false;}}
+void Engine::FixedUpdate(float dt){physics_.Step(scene_,dt);if(thirdPerson_){if(auto*p=scene_.Find(thirdPersonTarget_)){const Vec3 desired=p->transform.position+Vec3{0,1.25f,0};cameraTarget_=cameraTarget_+(desired-cameraTarget_)*std::clamp(dt*9.0f,0.0f,1.0f);cameraDistance_=std::clamp(cameraDistance_,3.2f,8.0f);cameraPitch_=std::clamp(cameraPitch_,0.08f,0.72f);}else thirdPerson_=false;}}
 Vec3 Engine::CameraPosition()const{float cp=std::cos(cameraPitch_);return cameraTarget_+Vec3{std::sin(cameraYaw_)*cp,std::sin(cameraPitch_),std::cos(cameraYaw_)*cp}*cameraDistance_;}
 void Engine::Orbit(float dx,float dy){cameraYaw_-=dx*.008f;cameraPitch_=std::clamp(cameraPitch_+dy*.008f,-1.35f,1.35f);}
 void Engine::Pan(float dx,float dy){Vec3 forward=(cameraTarget_-CameraPosition()).Normalized();Vec3 right=Vec3::Cross(forward,{0,1,0}).Normalized();Vec3 up=Vec3::Cross(right,forward).Normalized();float s=cameraDistance_*.0018f;cameraTarget_+=right*(-dx*s)+up*(dy*s);}
