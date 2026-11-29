@@ -151,7 +151,7 @@ void PhysicsWorld::Step(Scene&s,float dt){
  for(std::size_t i=0;i<entities.size();++i)
   for(std::size_t j=i+1;j<entities.size();++j)
    ResolvePair(entities[i],entities[j]);
- for(auto&e:entities)if(IsBody(e)&&!e.body.isStatic)ResolveGround(e,s.Terrain())
+ for(auto&e:entities)if(IsBody(e)&&!e.body.isStatic)ResolveGround(e,s.Terrain());
 }
 void Engine::Start(){
  if(running_)return;
