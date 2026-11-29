@@ -46,7 +46,7 @@ struct RigidBody{
  Vec3 velocity{};float mass{1.0f};float restitution{0.05f};float friction{0.65f};
  bool isStatic{false};bool useGravity{true};bool grounded{false};
 };
-struct Entity{EntityId id{};EntityKind kind{EntityKind::Cube};Transform transform{};RigidBody body{};bool visible{true};};
+struct Entity{EntityId id{};EntityKind kind{EntityKind::Cube};Transform transform{};RigidBody body{};bool visible{true};std::string script;};
 class Scene{
 public:EntityId Add(EntityKind,Vec3);bool Remove(EntityId);void Clear(){entities_.clear();nextId_=1;directionalLight_=DirectionalLight{};terrain_=TerrainHeightfield{};}TerrainHeightfield& Terrain(){return terrain_;}const TerrainHeightfield& Terrain()const{return terrain_;}DirectionalLight& Directional(){return directionalLight_;}const DirectionalLight& Directional()const{return directionalLight_;}std::vector<Entity>& Entities(){return entities_;}const std::vector<Entity>& Entities()const{return entities_;}
  Entity* Find(EntityId);const Entity* Find(EntityId)const;
@@ -67,7 +67,7 @@ class Engine{
 public:void Start();void Stop();void Tick(double);bool IsRunning()const{return running_;}std::uint64_t FrameCount()const{return frames_;}
  Scene& GetScene(){return scene_;}AssetRegistry& Assets(){return assets_;}
  void Select(EntityId id){selected_=id;}EntityId Selected()const{return selected_;}
- void SetPosition(EntityId,Vec3);void SetScale(EntityId,Vec3);void SetStatic(EntityId,bool);
+ void SetPosition(EntityId,Vec3);void SetScale(EntityId,Vec3);void SetStatic(EntityId,bool);void SetScript(EntityId,const std::string&);
  void SetVelocity(EntityId,Vec3);Vec3 Velocity(EntityId)const;void SetThirdPerson(EntityId,bool);void PlayMove(float forward,float strafe,float dt);void PlayLook(float dx,float dy);
  void DragSelected(float dx,float dy);void DragSelectedAxis(int axis,float amount);
  void Orbit(float dx,float dy);void Pan(float dx,float dy);void Zoom(float factor);
@@ -75,7 +75,7 @@ public:void Start();void Stop();void Tick(double);bool IsRunning()const{return r
  float CameraYaw()const{return cameraYaw_;}float CameraPitch()const{return cameraPitch_;}float CameraDistance()const{return cameraDistance_;}
 private:
  struct StartState{Transform transform;Vec3 velocity;};
- void FixedUpdate(float);
+ void FixedUpdate(float);void RunScripts(float);
  std::unordered_map<EntityId,StartState> startState_;
  bool running_{false};bool thirdPerson_{false};EntityId thirdPersonTarget_{0};double accumulator_{0},fixedStep_{1.0/60.0};std::uint64_t frames_{0};
  Scene scene_;PhysicsWorld physics_;AssetRegistry assets_;EntityId selected_{2};
