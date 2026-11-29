@@ -253,11 +253,26 @@ void OpenGLES3Renderer::RenderFrame(){
   glUseProgram(program_);glBindVertexArray(terrainVao_);
   const Mat4 identity=Mat4::Identity();glUniformMatrix4fv(mvp_,1,GL_FALSE,vp.m);glUniformMatrix4fv(model_,1,GL_FALSE,identity.m);
   glUniform1i(selected_,0);glUniform1i(glGetUniformLocation(program_,"uIsGround"),1);
-  glUniform1i(hasTexture_,0);glUniform1i(hasNormal_,0);glUniform1i(hasRough_,0);glUniform1i(hasAo_,0);
-  glUniform1f(tiling_,1.0f);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,0.92f);
+  const Entity* floorEntity=nullptr;
+  for(const Entity& candidate:scene_->Entities()){
+   if(!candidate.visible||candidate.kind==EntityKind::Light||candidate.kind==EntityKind::Camera)continue;
+   const float sx=std::fabs(candidate.transform.scale.x),sy=std::fabs(candidate.transform.scale.y),sz=std::fabs(candidate.transform.scale.z);
+   const float extent=std::max(sx,sz);
+   if(extent>=4.0f&&sy>0.0f&&extent>=sy*4.0f){floorEntity=&candidate;break;}
+  }
+  const auto floorPbr=floorEntity?pbr_.find(floorEntity->id):pbr_.end();
+  const PbrSet* floorMaterial=floorPbr!=pbr_.end()?&floorPbr->second:nullptr;
+  glUniform1i(hasTexture_,floorMaterial&&floorMaterial->albedo?1:0);
+  glUniform1i(hasNormal_,floorMaterial&&floorMaterial->normal?1:0);
+  glUniform1i(hasRough_,floorMaterial&&floorMaterial->roughness?1:0);
+  glUniform1i(hasAo_,floorMaterial&&floorMaterial->ao?1:0);
+  glUniform1f(tiling_,floorMaterial?floorMaterial->tiling:1.0f);
+  glUniform1f(metallic_,0.0f);glUniform1f(roughness_,0.92f);
   glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);
-  glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,0);
-  glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,0);
+  glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->albedo:0);
+  glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->normal:0);
+  glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->roughness:0);
+  glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->ao:0);
   glDrawElements(GL_TRIANGLES,terrainIndexCount_,GL_UNSIGNED_INT,nullptr);
   glBindVertexArray(vao_);
   glUniform1i(glGetUniformLocation(program_,"uIsGround"),0);
@@ -266,7 +281,7 @@ void OpenGLES3Renderer::RenderFrame(){
   if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
   const Mat4 model=Mat4::Translation(e.transform.position)*Mat4::RotationZ(e.transform.rotation.z)*Mat4::RotationY(e.transform.rotation.y)*Mat4::RotationX(e.transform.rotation.x)*Mat4::Scale(e.transform.scale);
   const Mat4 mvp=vp*model;glUniformMatrix4fv(mvp_,1,GL_FALSE,mvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,model.m);
-  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=horizontalExtent>=4.0f&&absScale.y>0.0f&&horizontalExtent>=absScale.y*4.0f;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);if(isWorldGround)glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);else glUniform4f(baseColor_,.16f,.48f,.68f,1.0f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glDrawArrays(GL_TRIANGLES,0,36);
+  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=horizontalExtent>=4.0f&&absScale.y>0.0f&&horizontalExtent>=absScale.y*4.0f;if(isWorldGround)continue;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);if(isWorldGround)glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);else glUniform4f(baseColor_,.16f,.48f,.68f,1.0f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glDrawArrays(GL_TRIANGLES,0,36);
  }
  glBindVertexArray(0);
  for(const auto& model:imported_){const Entity* owner=scene_->Find(model->entityId);if(!owner||!owner->visible)continue;const Mat4 transform=Mat4::Translation(owner->transform.position)*Mat4::RotationZ(owner->transform.rotation.z)*Mat4::RotationY(owner->transform.rotation.y)*Mat4::RotationX(owner->transform.rotation.x)*Mat4::Scale(owner->transform.scale);const Mat4 modelMvp=vp*transform;for(const auto& primitive:model->primitives){glUseProgram(program_);glBindVertexArray(primitive.vao);glUniformMatrix4fv(mvp_,1,GL_FALSE,modelMvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,transform.m);
