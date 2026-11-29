@@ -281,7 +281,7 @@ void OpenGLES3Renderer::RenderFrame(){
   if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
   const Mat4 model=Mat4::Translation(e.transform.position)*Mat4::RotationZ(e.transform.rotation.z)*Mat4::RotationY(e.transform.rotation.y)*Mat4::RotationX(e.transform.rotation.x)*Mat4::Scale(e.transform.scale);
   const Mat4 mvp=vp*model;glUniformMatrix4fv(mvp_,1,GL_FALSE,mvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,model.m);
-  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=horizontalExtent>=4.0f&&absScale.y>0.0f&&horizontalExtent>=absScale.y*4.0f;if(isWorldGround)continue;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);if(isWorldGround)glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);else glUniform4f(baseColor_,.16f,.48f,.68f,1.0f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glDrawArrays(GL_TRIANGLES,0,36);
+  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=horizontalExtent>=4.0f&&absScale.y>0.0f&&horizontalExtent>=absScale.y*4.0f;if(isWorldGround)continue;const bool hasImportedModel=std::any_of(imported_.begin(),imported_.end(),[&](const auto& imported){return imported->entityId==e.id;});if(hasImportedModel)continue;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);if(isWorldGround)glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);else glUniform4f(baseColor_,.16f,.48f,.68f,1.0f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glDrawArrays(GL_TRIANGLES,0,36);
  }
  glBindVertexArray(0);
  for(const auto& model:imported_){const Entity* owner=scene_->Find(model->entityId);if(!owner||!owner->visible)continue;const Mat4 transform=Mat4::Translation(owner->transform.position)*Mat4::RotationZ(owner->transform.rotation.z)*Mat4::RotationY(owner->transform.rotation.y)*Mat4::RotationX(owner->transform.rotation.x)*Mat4::Scale(owner->transform.scale);const Mat4 modelMvp=vp*transform;for(const auto& primitive:model->primitives){glUseProgram(program_);glBindVertexArray(primitive.vao);glUniformMatrix4fv(mvp_,1,GL_FALSE,modelMvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,transform.m);
@@ -385,7 +385,18 @@ bool OpenGLES3Renderer::ImportModel(const std::string& path,EntityId entityId,bo
   glEnableVertexAttribArray(2);glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,8*sizeof(float),reinterpret_cast<void*>(6*sizeof(float)));
   glBindVertexArray(0);gpu->primitives.push_back(p);
  }
- if(gpu->primitives.empty()){error="لا يحتوي الملف على مجسمات مثلثية";return false;}imported_.push_back(std::move(gpu));error.clear();return true;
+ if(gpu->primitives.empty()){error="لا يحتوي الملف على مجسمات مثلثية";return false;}
+ for(auto it=imported_.begin();it!=imported_.end();){
+  if((*it)->entityId==entityId){
+   for(auto& old: (*it)->primitives){
+    if(old.ebo)glDeleteBuffers(1,&old.ebo);
+    if(old.vbo)glDeleteBuffers(1,&old.vbo);
+    if(old.vao)glDeleteVertexArrays(1,&old.vao);
+   }
+   it=imported_.erase(it);
+  }else ++it;
+ }
+ imported_.push_back(std::move(gpu));error.clear();return true;
 }
 void OpenGLES3Renderer::Shutdown(){
  for(auto& e:pbr_)for(GLuint t:{e.second.albedo,e.second.normal,e.second.roughness,e.second.ao})if(t)glDeleteTextures(1,&t);pbr_.clear();for(auto& m:imported_)for(auto& p:m->primitives){if(p.ebo)glDeleteBuffers(1,&p.ebo);if(p.vbo)glDeleteBuffers(1,&p.vbo);if(p.vao)glDeleteVertexArrays(1,&p.vao);}imported_.clear();if(vbo_)glDeleteBuffers(1,&vbo_);if(vao_)glDeleteVertexArrays(1,&vao_);
