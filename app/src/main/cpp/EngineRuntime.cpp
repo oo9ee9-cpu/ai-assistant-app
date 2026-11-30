@@ -15,7 +15,13 @@ Mat4 operator*(const Mat4&a,const Mat4&b){Mat4 r{};for(int c=0;c<4;c++)for(int y
 
 TerrainHeightfield::TerrainHeightfield(std::uint32_t columns,std::uint32_t rows,float width,float depth)
  :columns_(std::max<std::uint32_t>(2,columns)),rows_(std::max<std::uint32_t>(2,rows)),width_(std::max(0.1f,width)),depth_(std::max(0.1f,depth)),heights_(static_cast<std::size_t>(columns_)*rows_,0.0f),normals_(heights_.size(),Vec3{0,1,0}){}
-bool TerrainHeightfield::SetSize(float width,float depth){\n if(!std::isfinite(width)||!std::isfinite(depth))return false;\n width=std::max(0.1f,std::fabs(width));depth=std::max(0.1f,std::fabs(depth));\n if(std::fabs(width-width_)<1e-4f&&std::fabs(depth-depth_)<1e-4f)return false;\n width_=width;depth_=depth;RebuildNormals();++revision_;return true;\n}\nbool TerrainHeightfield::SampleHeight(float worldX,float worldZ,float& height)const{
+bool TerrainHeightfield::SetSize(float width,float depth){
+ if(!std::isfinite(width)||!std::isfinite(depth))return false;
+ width=std::max(0.1f,std::fabs(width));depth=std::max(0.1f,std::fabs(depth));
+ if(std::fabs(width-width_)<1e-4f&&std::fabs(depth-depth_)<1e-4f)return false;
+ width_=width;depth_=depth;RebuildNormals();++revision_;return true;
+}
+bool TerrainHeightfield::SampleHeight(float worldX,float worldZ,float& height)const{
  if(!std::isfinite(worldX)||!std::isfinite(worldZ))return false;
  const float gx=(worldX/width_+0.5f)*static_cast<float>(columns_-1),gz=(worldZ/depth_+0.5f)*static_cast<float>(rows_-1);
  if(gx<0.0f||gz<0.0f||gx>static_cast<float>(columns_-1)||gz>static_cast<float>(rows_-1))return false;
@@ -228,5 +234,10 @@ void Engine::PlayMove(float forward,float strafe,float dt){
 void Engine::PlayLook(float dx,float dy){if(running_){Orbit(dx,dy);if(thirdPerson_)cameraPitch_=std::clamp(cameraPitch_,0.08f,0.72f);}}
 void Engine::SetThirdPerson(EntityId id,bool enabled){thirdPerson_=enabled&&id!=0&&scene_.Find(id)!=nullptr;thirdPersonTarget_=thirdPerson_?id:0;if(thirdPerson_){const auto*p=scene_.Find(id);cameraTarget_=p->transform.position+Vec3{0,1.25f,0};cameraDistance_=5.2f;cameraPitch_=0.28f;}}
 void Engine::SetPosition(EntityId id,Vec3 p){if(auto*e=scene_.Find(id))e->transform.position=p;}
-void Engine::SetScale(EntityId id,Vec3 s){\n if(auto*e=scene_.Find(id)){\n  auto safe=[](float v,float previous){if(!std::isfinite(v))return previous;const float sign=std::signbit(v)?-1.0f:1.0f;return sign*std::max(0.001f,std::fabs(v));};\n  e->transform.scale={safe(s.x,e->transform.scale.x),safe(s.y,e->transform.scale.y),safe(s.z,e->transform.scale.z)};\n }\n}
+void Engine::SetScale(EntityId id,Vec3 s){
+ if(auto*e=scene_.Find(id)){
+  auto safe=[](float v,float previous){if(!std::isfinite(v))return previous;const float sign=std::signbit(v)?-1.0f:1.0f;return sign*std::max(0.001f,std::fabs(v));};
+  e->transform.scale={safe(s.x,e->transform.scale.x),safe(s.y,e->transform.scale.y),safe(s.z,e->transform.scale.z)};
+ }
+}
 }
