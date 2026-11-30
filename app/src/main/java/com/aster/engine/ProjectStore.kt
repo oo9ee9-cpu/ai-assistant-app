@@ -185,17 +185,17 @@ object ProjectStore {
   }catch(e:Exception){throw IllegalArgumentException(e.message?.takeIf{it.isNotBlank()}?:"تعذر قراءة ملف الخامة",e)}
   finally{staged.delete()}
  }
- fun assetFiles(c:Context,id:String):List<File> = assetFolder(c,id).listFiles()?.filter{it.isFile && it.extension.lowercase(Locale.ROOT) in setOf("glb","gltf")}?.sortedBy{it.name.lowercase(Locale.ROOT)} ?: emptyList()
+ fun assetFiles(c:Context,id:String):List<File> = assetFolder(c,id).listFiles()?.filter{it.isFile && it.extension.lowercase(Locale.ROOT) in setOf("glb","gltf","obj","stl")}?.sortedBy{it.name.lowercase(Locale.ROOT)} ?: emptyList()
  fun deleteAsset(c:Context,id:String,relativePath:String){
   val base=assetFolder(c,id).canonicalFile
   val target=File(folder(c,id),relativePath).canonicalFile
   require(target.parentFile==base){"مسار الأصل خارج مجلد النماذج"}
-  require(target.isFile && target.extension.lowercase(Locale.ROOT) in setOf("glb","gltf")){"ملف الأصل غير صالح"}
+  require(target.isFile && target.extension.lowercase(Locale.ROOT) in setOf("glb","gltf","obj","stl")){"ملف الأصل غير صالح"}
   if(!target.delete())throw java.io.IOException("تعذر حذف ملف الأصل")
  }
  fun importModel(c:Context,id:String,uri:Uri):String{
-  val name=uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.ifBlank{null}?: "model.glb"
-  val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT);require(ext=="glb"||ext=="gltf"){"اختر ملف glb أو gltf"}
+  val name=runCatching{c.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{cur->if(cur.moveToFirst())cur.getString(cur.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))else null}}.getOrNull()?.takeIf{it.isNotBlank()} ?: "model.glb"
+  val ext=name.substringAfterLast('.', "").lowercase(Locale.ROOT);require(ext in setOf("glb","gltf","obj","stl")){"الصيغ المدعومة حالياً: GLB وGLTF وOBJ وSTL"}
   val safeName=name.replace(Regex("[^A-Za-z0-9._-]"),"_").ifBlank{"model.$ext"}
   val dir=assetFolder(c,id);var target=File(dir,safeName);var suffix=1
   while(target.exists()){val stem=safeName.substringBeforeLast('.',safeName);target=File(dir,"${stem}_${suffix++}.$ext")}
