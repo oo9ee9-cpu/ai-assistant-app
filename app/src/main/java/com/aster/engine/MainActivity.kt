@@ -466,8 +466,62 @@ class MainActivity:Activity(){
   val id=ids[selected]?:return;recordUndo();nativeSetPosition(id,0f,0f,0f);nativeSetRotation(id,0f,0f,0f);nativeSetScale(id,1f,1f,1f);nativeSetVelocity(id,0f,0f,0f)
   refreshInspector();saveProject();glView.requestRender()
  }
+ private fun addPlayableBox(name:String,x:Float,y:Float,z:Float,sx:Float,sy:Float,sz:Float){
+  nativeAddEntity(0)
+  val id=nextId++
+  names.add(name);ids[name]=id
+  nativeSetPosition(id,x,y,z);nativeSetScale(id,sx,sy,sz)
+  nativeSetStatic(id,true);nativeSetBodyProperties(id,1f,.82f,0f,false)
+  componentsByEntity[name]=JSONObject().put("Transform",true).put("MeshRenderer",true).put("Physics",true)
+  materialsByEntity[name]=JSONObject().put("baseColor","#8C9AA6").put("metallic",0.0).put("roughness",.9)
+ }
+ private fun ensurePlayableWorld(){
+  if(ids.keys.any{it=="شخصية اللاعب"})return
+  // A compact 32 x 32 walkable town is generated once and saved into this project.
+  nativeAddEntity(0)
+  val playerId=nextId++
+  names.add("شخصية اللاعب");ids["شخصية اللاعب"]=playerId
+  nativeSetPosition(playerId,0f,1.05f,7f);nativeSetScale(playerId,.38f,.9f,.38f)
+  nativeSetStatic(playerId,false);nativeSetBodyProperties(playerId,1f,.72f,0f,true)
+  componentsByEntity["شخصية اللاعب"]=JSONObject().put("Transform",true).put("MeshRenderer",true).put("Physics",true)
+  materialsByEntity["شخصية اللاعب"]=JSONObject().put("baseColor","#35BDE0").put("metallic",0.0).put("roughness",.65)
+  // Ground and two crossing roads.
+  addPlayableBox("World_Ground",0f,-.24f,0f,16f,.22f,16f)
+  addPlayableBox("Road_Main",0f,-.105f,0f,2.25f,.035f,16f)
+  addPlayableBox("Road_Cross",0f,-.10f,-1f,16f,.04f,2.0f)
+  // Sidewalk strips.
+  for(side in listOf(-1f,1f)){
+   addPlayableBox("Sidewalk_${if(side<0)"L" else "R"}",side*2.65f,-.06f,0f,.34f,.12f,15.5f)
+  }
+  // Nine small houses around the streets, each with a raised roof and doorway.
+  val plots=listOf(-1f,1f)
+  var house=1
+  for(xSide in plots)for(zSide in plots){
+   val x=xSide*6.0f;val z=zSide*6.0f
+   addPlayableBox("House_${house}_Body",x,1.15f,z,1.65f,1.25f,1.55f)
+   addPlayableBox("House_${house}_Roof",x,2.55f,z,1.82f,.22f,1.72f)
+   addPlayableBox("House_${house}_Door",x,0.55f,z-1.57f,.38f,.72f,.07f)
+   house++
+  }
+  // Trees and simple street lamps create recognizable landmarks and collision.
+  var tree=1
+  for(x in listOf(-11f,11f))for(z in listOf(-10f,-5f,1f,6f,11f)){
+   addPlayableBox("Tree_${tree}_Trunk",x,.75f,z,.22f,.78f,.22f)
+   addPlayableBox("Tree_${tree}_Crown",x,1.85f,z,.82f,.82f,.82f)
+   tree++
+  }
+  var lamp=1
+  for(z in listOf(-12f,-4f,4f,12f)){
+   addPlayableBox("Lamp_${lamp}_Pole",-3.4f,1.65f,z,.08f,1.65f,.08f)
+   addPlayableBox("Lamp_${lamp}_Head",-3.4f,3.35f,z,.28f,.12f,.28f)
+   lamp++
+  }
+  rebuildHierarchy()
+  saveProject()
+ }
  private fun togglePlay(){
   if(!playing){
+   ensurePlayableWorld()
    var playerEntry=ids.entries.firstOrNull{it.key=="شخصية اللاعب"}?.let{it.key to it.value} ?: ids.entries.firstOrNull{it.key.contains("Player",true)}?.let{it.key to it.value} ?: ids.entries.firstOrNull{(it.key.startsWith("Cube")||it.key.startsWith("Sphere")) && nativeGetTransform(it.value)[9]<.5f}?.let{it.key to it.value}
    if(playerEntry==null){
     recordUndo()
