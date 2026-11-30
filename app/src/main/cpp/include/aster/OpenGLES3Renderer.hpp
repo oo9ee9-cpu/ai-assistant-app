@@ -18,7 +18,7 @@ private:
  struct GpuPrimitive{unsigned int vao{0},vbo{0},ebo{0};int indexCount{0},materialIndex{-1};};
  struct GpuModel{EntityId entityId{0};std::vector<GpuPrimitive> primitives;OpenGLES3Assets assets;std::vector<ImportedMaterial> materials;};
  void DrawLines(const Mat4&);Mat4 ViewProjection()const;bool ScreenToTerrain(float,float,Vec3&)const;void SetBrushPreview(float,float,float,bool);bool SculptAtScreen(float,float,float);
- const Scene*scene_;Engine*engine_;int width_{1},height_{1};
+ const Scene*scene_;Engine*engine_;EntityId worldGroundEntity_{0};int width_{1},height_{1};
  unsigned int program_{0},lineProgram_{0},vao_{0},vbo_{0},sphereVao_{0},sphereVbo_{0};unsigned int terrainVao_{0},terrainVbo_{0},terrainEbo_{0};std::uint64_t terrainRevision_{0};int terrainIndexCount_{0};Vec3 brushPosition_{};float brushRadius_{2.0f};bool brushVisible_{false},brushRaise_{true};
  int sphereVertexCount_{0};
  int mvp_{-1},model_{-1},lineMvp_{-1},lightDirection_{-1},lightColor_{-1},lightIntensity_{-1},ambientColor_{-1},ambientIntensity_{-1},baseColor_{-1},baseTexture_{-1},hasTexture_{-1},metallic_{-1},roughness_{-1},selected_{-1},normalTexture_{-1},roughTexture_{-1},aoTexture_{-1},hasNormal_{-1},hasRough_{-1},hasAo_{-1},tiling_{-1};
