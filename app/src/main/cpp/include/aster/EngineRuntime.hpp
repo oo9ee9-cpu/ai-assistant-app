@@ -31,7 +31,7 @@ public:
  std::uint32_t Columns()const{return columns_;}std::uint32_t Rows()const{return rows_;}
  float Width()const{return width_;}float Depth()const{return depth_;}
  const std::vector<float>& Heights()const{return heights_;}const std::vector<Vec3>& Normals()const{return normals_;}std::uint64_t Revision()const{return revision_;}
- bool SampleHeight(float worldX,float worldZ,float& height)const;
+ bool SampleHeight(float worldX,float worldZ,float& height)const;\n bool SetSize(float width,float depth);
  bool Sculpt(float worldX,float worldZ,float radius,float strength);
  void RebuildNormals();
  void BuildMesh(std::vector<TerrainVertex>& vertices,std::vector<std::uint32_t>& indices)const;
