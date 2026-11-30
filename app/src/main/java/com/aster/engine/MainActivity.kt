@@ -151,7 +151,7 @@ class MainActivity:Activity(){
   top.addView(action("المشاريع"){saveProject();startActivity(Intent(this@MainActivity,ProjectHubActivity::class.java));finish()})
   top.addView(action("تراجع"){undoLast()})
   top.addView(action("القوائم"){panelsVisible=!panelsVisible;leftPanelVisible=panelsVisible;rightPanelVisible=panelsVisible;leftPanel.visibility=if(leftPanelVisible)View.VISIBLE else View.GONE;rightPanel.visibility=if(rightPanelVisible)View.VISIBLE else View.GONE;updatePanelArrows();glView.requestLayout()})
-  top.addView(action("النماذج"){showAddMenu(it)})
+  top.addView(action("النماذج"){showModelLibrary()})
   top.addView(action("حفر"){nudgeSelectedHeight("الحفر", -1f)})
   top.addView(action("رفع"){nudgeSelectedHeight("الرفع", 1f)})
   top.addView(action("✓ تثبيت"){confirmPlacement()})
@@ -379,7 +379,41 @@ class MainActivity:Activity(){
  }
  private fun pickPbrTexture(){val id=ids[selected]?:return;pendingPbrEntity=id;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/zip","image/png","image/jpeg","application/octet-stream"))},pbrPicker)}
  private fun editPbrTiling(){val id=ids[selected]?:return;val name=selected;val mat=materialsByEntity[name]?:JSONObject();val field=EditText(this).apply{hint="UV Tiling (0.1 - 64)";setText(mat.optDouble("uvTiling",4.0).toString());inputType=8194};AlertDialog.Builder(this).setTitle("تكرار الخامة").setMessage("قيمة أكبر تعني تكرار التفاصيل أكثر وتقليل تمددها.").setView(field).setNegativeButton("إلغاء",null).setPositiveButton("تطبيق"){_,_->val v=(field.text.toString().toFloatOrNull()?:4f).coerceIn(.1f,64f);mat.put("uvTiling",v.toDouble());materialsByEntity[name]=mat;glView.queueEvent{nativeSetPbrTiling(id,v)};saveProject();glView.requestRender()}.show()}
- private fun pickModel(){pendingModelEntity=ids[selected]?:0;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("model/gltf-binary","model/gltf+json","application/octet-stream"))},modelPicker)}
+ private fun showModelLibrary(){
+  val content=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(6),dp(12),dp(6))}
+  val scroll=android.widget.ScrollView(this).apply{addView(content)}
+  val dialog=AlertDialog.Builder(this).setTitle("مكتبة النماذج ثلاثية الأبعاد").setView(scroll)
+   .setNegativeButton("إغلاق",null).setNeutralButton("استعراض النماذج وتنزيلها"){_,_->showModelSources()}.setPositiveButton("＋ رفع نموذج",null).create()
+  fun refresh(){
+   content.removeAllViews()
+   content.addView(label("نماذج المشروع • اضغط إضافة لإدراج نسخة جديدة في العالم",10,true))
+   val assets=ProjectStore.assetFiles(this,projectId)
+   if(assets.isEmpty())content.addView(label("المكتبة فارغة حالياً. ارفع نموذجاً من زر (رفع نموذج).",10))
+   assets.forEach{file->
+    val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(5),dp(3),dp(5),dp(3))}
+    val detail=LinearLayout(this).apply{orientation=1}
+    detail.addView(label(file.name,11,true))
+    detail.addView(label(file.extension.uppercase()+" • "+(file.length()/1024).coerceAtLeast(1)+" KB",8))
+    row.addView(detail,LinearLayout.LayoutParams(0,dp(52),1f))
+    row.addView(action("＋ إضافة للعالم"){addLibraryModel(file)})
+    content.addView(row)
+   }
+   content.addView(section("مصادر النماذج عبر الإنترنت"))
+   content.addView(action("استعراض مواقع النماذج وتنزيلها"){showModelSources()})
+  }
+  dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{dialog.dismiss();pendingModelEntity=0;pickModel()}}
+  refresh();dialog.show()
+ }
+ private fun addLibraryModel(file:File){
+  val relative=file.relativeTo(File(ProjectStore.storagePath(this),projectId)).invariantSeparatorsPath
+  if(!modelPaths.contains(relative))modelPaths.add(relative)
+  recordUndo();nativeAddEntity(0);val id=nextId++;val name=file.nameWithoutExtension.take(40)+"_"+id
+  names.add(name);ids[name]=id;modelByEntity[name]=relative
+  nativeSetPosition(id,0f,1f,0f);nativeSetStatic(id,true);select(name);saveProject()
+  glView.queueEvent{val msg=nativeImportModel(file.absolutePath,id,true);runOnUiThread{toast(msg);if(msg=="تم استيراد النموذج وعرضه"){saveProject();refreshInspector()};glView.requestRender()}}
+ }
+ private fun pickModel(){pendingModelEntity=ids[selected]?:0;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("model/gltf-binary","model/gltf+json","model/obj","model/stl","model/vnd.collada+xml","application/octet-stream","application/zip"))},modelPicker)}
+
  @Deprecated("Use Activity Result API")
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
   super.onActivityResult(requestCode,resultCode,data)
