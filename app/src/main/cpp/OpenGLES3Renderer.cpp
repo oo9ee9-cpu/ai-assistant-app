@@ -32,7 +32,7 @@ uniform vec4 uBaseColor;uniform sampler2D uBaseTexture,uNormalTexture,uRoughText
 uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;uniform vec3 uCameraPosition;uniform vec3 uLightDirection;uniform vec3 uLightColor;uniform float uLightIntensity;uniform vec3 uAmbientColor;uniform float uAmbientIntensity;
 vec3 mappedNormal(vec3 n,vec2 uv){if(uHasNormal==0)return normalize(n);vec3 m=texture(uNormalTexture,uv).xyz*2.0-1.0;vec3 dp1=dFdx(vNormal),dp2=dFdy(vNormal);vec2 du1=dFdx(uv),du2=dFdy(uv);vec3 t=cross(dp2,n)*du1.x+cross(n,dp1)*du2.x;vec3 b=cross(dp2,n)*du1.y+cross(n,dp1)*du2.y;float q=max(max(dot(t,t),dot(b,b)),1e-8);return normalize(mat3(t,b,n)*m*inversesqrt(q));}
 void main(){
- vec2 uv=vUv*uTiling;
+ vec2 uv=(uIsGround==1)?(vWorldPosition.xz/28.0)*uTiling:vUv*uTiling;
  vec4 base=uBaseColor;
  if(uHasTexture==1)base*=texture(uBaseTexture,uv);
  bool ground=uIsGround==1;
@@ -233,6 +233,18 @@ void OpenGLES3Renderer::RenderFrame(){
  const Mat4 vp=ViewProjection();glUseProgram(program_);const DirectionalLight& light=scene_->Directional();const Vec3 lightDirection=light.directionToLight.Normalized();glUniform3f(lightDirection_,lightDirection.x,lightDirection.y,lightDirection.z);glUniform3f(lightColor_,std::clamp(light.color.x,0.0f,4.0f),std::clamp(light.color.y,0.0f,4.0f),std::clamp(light.color.z,0.0f,4.0f));glUniform1f(lightIntensity_,std::clamp(light.intensity,0.0f,4.0f));glUniform3f(ambientColor_,std::clamp(light.ambientColor.x,0.0f,2.0f),std::clamp(light.ambientColor.y,0.0f,2.0f),std::clamp(light.ambientColor.z,0.0f,2.0f));glUniform1f(ambientIntensity_,std::clamp(light.ambientIntensity,0.0f,1.5f));const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);glBindVertexArray(vao_);
  // Upload the full-resolution heightfield only when its CPU revision changes.
  const TerrainHeightfield& terrain=scene_->Terrain();
+ const Entity* floorEntity=nullptr;
+ for(const Entity& candidate:scene_->Entities()){
+  if(!candidate.visible||candidate.kind==EntityKind::Light||candidate.kind==EntityKind::Camera)continue;
+  const float sx=std::fabs(candidate.transform.scale.x),sy=std::fabs(candidate.transform.scale.y),sz=std::fabs(candidate.transform.scale.z);
+  const float extent=std::max(sx,sz);
+  if(extent>=4.0f&&sy>0.0f&&extent>=sy*4.0f){floorEntity=&candidate;break;}
+ }
+ if(floorEntity){
+  auto& editableTerrain=const_cast<TerrainHeightfield&>(terrain);
+  editableTerrain.SetSize(std::max(0.1f,2.0f*std::fabs(floorEntity->transform.scale.x)),
+                          std::max(0.1f,2.0f*std::fabs(floorEntity->transform.scale.z)));
+ }
  if(terrainRevision_!=terrain.Revision()){
   std::vector<TerrainVertex> vertices;std::vector<std::uint32_t> indices;
   terrain.BuildMesh(vertices,indices);
@@ -253,13 +265,6 @@ void OpenGLES3Renderer::RenderFrame(){
   glUseProgram(program_);glBindVertexArray(terrainVao_);
   const Mat4 identity=Mat4::Identity();glUniformMatrix4fv(mvp_,1,GL_FALSE,vp.m);glUniformMatrix4fv(model_,1,GL_FALSE,identity.m);
   glUniform1i(selected_,0);glUniform1i(glGetUniformLocation(program_,"uIsGround"),1);
-  const Entity* floorEntity=nullptr;
-  for(const Entity& candidate:scene_->Entities()){
-   if(!candidate.visible||candidate.kind==EntityKind::Light||candidate.kind==EntityKind::Camera)continue;
-   const float sx=std::fabs(candidate.transform.scale.x),sy=std::fabs(candidate.transform.scale.y),sz=std::fabs(candidate.transform.scale.z);
-   const float extent=std::max(sx,sz);
-   if(extent>=4.0f&&sy>0.0f&&extent>=sy*4.0f){floorEntity=&candidate;break;}
-  }
   const auto floorPbr=floorEntity?pbr_.find(floorEntity->id):pbr_.end();
   const PbrSet* floorMaterial=floorPbr!=pbr_.end()?&floorPbr->second:nullptr;
   glUniform1i(hasTexture_,floorMaterial&&floorMaterial->albedo?1:0);
