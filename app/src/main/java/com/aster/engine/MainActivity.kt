@@ -356,11 +356,7 @@ class MainActivity:Activity(){
    ProjectStore.assetFiles(this,projectId).forEach{file->
     val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
     row.addView(label(file.name,11),LinearLayout.LayoutParams(0,dp(48),1f))
-    row.addView(action("تحميل"){ 
-     val relative=file.relativeTo(File(ProjectStore.storagePath(this),projectId)).invariantSeparatorsPath
-     if(!modelPaths.contains(relative)){recordUndo();modelPaths.add(relative);saveProject()}
-     glView.queueEvent{val msg=nativeImportModel(file.absolutePath,ids[selected]?:0,false);runOnUiThread{toast(msg)}}
-    })
+    row.addView(action("＋ إضافة للعالم"){addLibraryModel(file)})
     row.addView(action("حذف"){ 
      AlertDialog.Builder(this).setTitle("حذف الأصل").setMessage("سيُحذف الملف من المشروع نهائياً. هل تريد المتابعة؟")
       .setNegativeButton("إلغاء",null).setPositiveButton("حذف"){_,_->
@@ -412,7 +408,7 @@ class MainActivity:Activity(){
   nativeSetPosition(id,0f,1f,0f);nativeSetStatic(id,true);select(name);saveProject()
   glView.queueEvent{val msg=nativeImportModel(file.absolutePath,id,true);runOnUiThread{toast(msg);if(msg=="تم استيراد النموذج وعرضه"){saveProject();refreshInspector()};glView.requestRender()}}
  }
- private fun pickModel(){pendingModelEntity=ids[selected]?:0;startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("model/gltf-binary","model/gltf+json","model/obj","model/stl","model/vnd.collada+xml","application/octet-stream","application/zip"))},modelPicker)}
+ private fun pickModel(){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("model/gltf-binary","model/gltf+json","model/obj","model/stl","application/octet-stream"))},modelPicker)}
 
  @Deprecated("Use Activity Result API")
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
@@ -504,16 +500,60 @@ class MainActivity:Activity(){
   }
  }
  private fun showModelSources(){
-  val entries=arrayOf(
-   "Poly Haven — CC0 (GLB عند توفره)" to "https://polyhaven.com/models",
-   "Kenney — أصول مجانية، راجع ترخيص الحزمة" to "https://kenney.nl/assets",
-   "Quaternius — أصول مجانية، راجع صفحة الترخيص" to "https://quaternius.com",
-   "Sketchfab — فعّل Downloadable واختر GLB، وافحص الترخيص لكل نموذج" to "https://sketchfab.com/3d-models"
-  )
-  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(4),dp(12),dp(4))}
-  entries.forEach{(title,url)->box.addView(action(title){startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)))})}
-  box.addView(label("ملاحظة: اختر GLB أو glTF مدعوماً، وتحقق من الترخيص والإسناد قبل الاستخدام التجاري. التنزيل يتم من موقع المصدر ثم الاستيراد من زر (استيراد نموذج).",11))
-  AlertDialog.Builder(this).setTitle("مواقع النماذج ثلاثية الأبعاد").setView(box).setPositiveButton("إغلاق",null).show()
+  val content=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(6),dp(12),dp(6))}
+  val scroll=android.widget.ScrollView(this).apply{addView(content)}
+  val dialog=AlertDialog.Builder(this).setTitle("استعراض وتنزيل النماذج").setView(scroll).setPositiveButton("إغلاق",null).create()
+  fun externalSources(){
+   content.addView(section("مصادر خارجية"))
+   val entries=arrayOf(
+    "Poly Haven — CC0" to "https://polyhaven.com/models",
+    "Kenney — أصول مجانية" to "https://kenney.nl/assets",
+    "Quaternius — أصول مجانية" to "https://quaternius.com",
+    "Sketchfab — اختر Downloadable وGLB" to "https://sketchfab.com/3d-models"
+   )
+   entries.forEach{(title,url)->content.addView(action(title){startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)))})}
+   content.addView(label("تحقق من الترخيص والإسناد. الصيغ التي يستوردها المحرك فعلياً: GLB وGLTF وOBJ وSTL.",10))
+  }
+  content.addView(label("كتالوج النماذج المتاحة للتنزيل • GLB",11,true))
+  content.addView(label("جارٍ تحميل قائمة النماذج…",10))
+  dialog.setOnShowListener{
+   Thread({
+    val result=runCatching{ProjectStore.repositoryModelIndex()}
+    runOnUiThread{
+     content.removeAllViews()
+     content.addView(label("كتالوج النماذج • GLB",11,true))
+     result.onSuccess{models->
+      if(models.isEmpty())content.addView(label("لا توجد نماذج متاحة حالياً في الكتالوج.",10))
+      models.forEach{(name,size)->
+       val file=File(ProjectStore.assetFolder(this,projectId),name)
+       val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+       val details=LinearLayout(this).apply{orientation=1}
+       details.addView(label(name,10,true))
+       details.addView(label((size/1024).coerceAtLeast(1).toString()+" KB",8))
+       row.addView(details,LinearLayout.LayoutParams(0,dp(52),1f))
+       val button=action(if(file.isFile)"＋ إضافة للعالم" else "تنزيل وإضافة")
+       button.setOnClickListener{
+        button.isEnabled=false
+        Thread({
+         val downloaded=if(file.isFile)runCatching{name} else runCatching{ProjectStore.downloadRepositoryModel(this,projectId,name)}
+         runOnUiThread{
+          downloaded.onSuccess{relative->
+           val local=File(ProjectStore.storagePath(this),projectId+"/"+relative)
+           addLibraryModel(local)
+           toast("تمت إضافة النموذج إلى العالم")
+          }.onFailure{toast(it.message?.take(120)?:"تعذر تنزيل النموذج")}
+          button.isEnabled=true
+         }
+        },"aster-model-download").start()
+       }
+       row.addView(button);content.addView(row)
+      }
+     }.onFailure{content.addView(label("تعذر تحميل الكتالوج: "+(it.message?: "خطأ اتصال"),10))}
+     externalSources()
+    }
+   },"aster-model-catalog").start()
+  }
+  dialog.show()
  }
  private fun label(s:String,size:Int,bold:Boolean=false)=TextView(this).apply{text=s;textSize=size.toFloat();setTextColor(if(s.contains("CORE ONLINE"))Color.rgb(105,220,170)else white);if(bold)typeface=Typeface.DEFAULT_BOLD;gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL;textDirection=View.TEXT_DIRECTION_FIRST_STRONG;setPadding(dp(6),dp(5),dp(5),dp(5))}
  private fun section(s:String)=label(s,9,true).apply{setTextColor(muted);setBackgroundColor(head)}
