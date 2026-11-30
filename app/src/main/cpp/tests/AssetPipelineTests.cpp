@@ -11,6 +11,6 @@ int main(){
     assert(!invalid.error.empty());
     std::filesystem::remove(path);
     const auto unsupported=aster::GltfImporter::Load("asset.obj");
-    assert(!unsupported&&unsupported.error.find("Only .gltf")!=std::string::npos);
+    assert(!unsupported&&unsupported.error.find("الصيغ المدعومة حالياً")!=std::string::npos);
     return 0;
 }
