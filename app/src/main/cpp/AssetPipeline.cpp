@@ -9,6 +9,8 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <sstream>
+#include <array>
 
 namespace aster {
 namespace {
@@ -56,12 +58,47 @@ bool DecodeImage(const cgltf_image& image,const std::string& base,ImportedTextur
     out.rgba.assign(pixels,pixels+static_cast<std::size_t>(w)*static_cast<std::size_t>(h)*4u);
     stbi_image_free(pixels);return true;
 }
+
+ImportResult LoadObj(const std::string& path) {
+ ImportResult result;result.model.sourcePath=path;std::ifstream file(path);if(!file){result.error="تعذر فتح ملف OBJ";return result;}
+ std::vector<std::array<float,3>> positions,normals;std::vector<std::array<float,2>> uvs;
+ ImportedMesh mesh;mesh.name=std::filesystem::path(path).stem().string();mesh.primitives.emplace_back();auto& prim=mesh.primitives.back();
+ auto resolve=[](int i,std::size_t n){return i>0?i-1:(i<0?static_cast<int>(n)+i:-1);};
+ std::string line;
+ while(std::getline(file,line)){std::istringstream row(line);std::string tag;row>>tag;
+  if(tag=="v"){std::array<float,3> v{};if(row>>v[0]>>v[1]>>v[2])positions.push_back(v);}
+  else if(tag=="vn"){std::array<float,3> v{};if(row>>v[0]>>v[1]>>v[2])normals.push_back(v);}
+  else if(tag=="vt"){std::array<float,2> v{};if(row>>v[0]>>v[1])uvs.push_back(v);}
+  else if(tag=="f"){std::vector<ImportedVertex> face;std::string token;
+   while(row>>token){int pi=0,ti=0,ni=0;auto a=token.find('/');try{pi=std::stoi(token.substr(0,a));if(a!=std::string::npos){auto b=token.find('/',a+1);if(b==std::string::npos){if(a+1<token.size())ti=std::stoi(token.substr(a+1));}else{if(b>a+1)ti=std::stoi(token.substr(a+1,b-a-1));if(b+1<token.size())ni=std::stoi(token.substr(b+1));}}}catch(...){face.clear();break;}
+    pi=resolve(pi,positions.size());ti=ti?resolve(ti,uvs.size()):-1;ni=ni?resolve(ni,normals.size()):-1;if(pi<0||static_cast<std::size_t>(pi)>=positions.size()){face.clear();break;}
+    ImportedVertex v;std::copy(positions[pi].begin(),positions[pi].end(),v.position);if(ti>=0&&static_cast<std::size_t>(ti)<uvs.size())std::copy(uvs[ti].begin(),uvs[ti].end(),v.uv);
+    if(ni>=0&&static_cast<std::size_t>(ni)<normals.size())std::copy(normals[ni].begin(),normals[ni].end(),v.normal);else v.normal[1]=0;face.push_back(v);
+   }
+   for(std::size_t k=1;k+1<face.size();++k){ImportedVertex tri[3]={face[0],face[k],face[k+1]};float ax=tri[1].position[0]-tri[0].position[0],ay=tri[1].position[1]-tri[0].position[1],az=tri[1].position[2]-tri[0].position[2],bx=tri[2].position[0]-tri[0].position[0],by=tri[2].position[1]-tri[0].position[1],bz=tri[2].position[2]-tri[0].position[2];float nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,len=std::sqrt(nx*nx+ny*ny+nz*nz);if(len>1e-8f){nx/=len;ny/=len;nz/=len;}
+    for(auto& v:tri){if(v.normal[0]==0&&v.normal[1]==0&&v.normal[2]==0){v.normal[0]=nx;v.normal[1]=ny;v.normal[2]=nz;}prim.indices.push_back(static_cast<std::uint32_t>(prim.vertices.size()));prim.vertices.push_back(v);}
+   }
+  }
+ }
+ if(prim.indices.empty()){result.error="لم يتم العثور على أوجه صالحة في OBJ";return result;}result.model.meshes.push_back(std::move(mesh));return result;
+}
+ImportResult LoadStl(const std::string& path) {
+ ImportResult result;result.model.sourcePath=path;std::ifstream file(path,std::ios::binary);if(!file){result.error="تعذر فتح ملف STL";return result;}
+ std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(file)),{});ImportedMesh mesh;mesh.name=std::filesystem::path(path).stem().string();ImportedPrimitive prim;
+ auto append=[&](const float* n,const float* p){for(int i=0;i<3;++i){ImportedVertex v;for(int k=0;k<3;++k){v.position[k]=p[i*3+k];v.normal[k]=n[k];}prim.indices.push_back(static_cast<std::uint32_t>(prim.vertices.size()));prim.vertices.push_back(v);}};
+ bool binary=false;if(bytes.size()>=84){std::uint32_t count=0;std::memcpy(&count,bytes.data()+80,4);binary=84ull+static_cast<std::uint64_t>(count)*50ull==bytes.size();}
+ if(binary){std::uint32_t count=0;std::memcpy(&count,bytes.data()+80,4);std::size_t off=84;for(std::uint32_t i=0;i<count;++i){float data[12]{};std::memcpy(data,bytes.data()+off,48);append(data,data+3);off+=50;}}
+ else{std::string raw(bytes.begin(),bytes.end());std::istringstream in(raw);std::string word;float n[3]{0,1,0},p[9]{};int v=0;while(in>>word){if(word=="facet"){in>>word;if(word=="normal")in>>n[0]>>n[1]>>n[2];}else if(word=="vertex"&&in>>p[v*3]>>p[v*3+1]>>p[v*3+2]){if(++v==3){append(n,p);v=0;}}}}
+ if(prim.indices.empty()){result.error="ملف STL فارغ أو غير صالح";return result;}mesh.primitives.push_back(std::move(prim));result.model.meshes.push_back(std::move(mesh));return result;
+}
 } // namespace
 
 ImportResult GltfImporter::Load(const std::string& path) {
     ImportResult result;result.model.sourcePath=path;
     const auto ext=std::filesystem::path(path).extension().string();
-    if(ext!=".gltf"&&ext!=".glb"){result.error="Only .gltf and .glb files are supported";return result;}
+    if(ext==".obj")return LoadObj(path);
+    if(ext==".stl")return LoadStl(path);
+    if(ext!=".gltf"&&ext!=".glb"){result.error="الصيغ المدعومة حالياً: GLB وGLTF وOBJ وSTL. حوّل FBX/DAE إلى GLB أو GLTF أولاً.";return result;}
     cgltf_options options{};cgltf_data* raw=nullptr;
     if(cgltf_parse_file(&options,path.c_str(),&raw)!=cgltf_result_success){result.error="Failed to parse glTF/GLB file";return result;}
     std::unique_ptr<cgltf_data,DataDeleter> data(raw);
