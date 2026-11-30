@@ -531,7 +531,7 @@ class MainActivity:Activity(){
        details.addView(label(name,10,true))
        details.addView(label((size/1024).coerceAtLeast(1).toString()+" KB",8))
        row.addView(details,LinearLayout.LayoutParams(0,dp(52),1f))
-       val button=action(if(file.isFile)"＋ إضافة للعالم" else "تنزيل وإضافة")
+       val button=action(if(file.isFile)"＋ إضافة للعالم" else "تنزيل وإضافة"){}
        button.setOnClickListener{
         button.isEnabled=false
         Thread({
