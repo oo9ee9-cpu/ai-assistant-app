@@ -138,11 +138,27 @@ int OpenGLES3Renderer::PickGizmoAxis(float x,float y)const{
  if(!scene_||!engine_||!engine_->Selected())return 0;
  const Entity*entity=scene_->Find(engine_->Selected());if(!entity)return 0;
  const Mat4 vp=ViewProjection();const Vec3 origin=entity->transform.position;
+ const float extent=std::clamp(std::max({std::fabs(entity->transform.scale.x),std::fabs(entity->transform.scale.y),std::fabs(entity->transform.scale.z)}),.25f,8.0f);
  const Vec3 axes[3]={{1,0,0},{0,1,0},{0,0,1}};
- float best=22.0f*22.0f;int selectedAxis=0;
+ float best=20.0f*20.0f;int selectedAxis=0;
+ // Scale handles occupy the end caps; rotation rings use a wider hit band.
+ for(int i=0;i<3;++i){float cx,cy,hx,hy;
+  if(ProjectPoint(vp,origin,width_,height_,cx,cy)&&ProjectPoint(vp,origin+axes[i]*(extent*1.65f),width_,height_,hx,hy)){
+   const float d=(x-hx)*(x-hx)+(y-hy)*(y-hy);
+   if(d<best){best=d;selectedAxis=7+i;}
+  }
+ }
+ if(best<=20.0f*20.0f)return selectedAxis;
+ float ox,oy;if(!ProjectPoint(vp,origin,width_,height_,ox,oy))return 0;
+ const float radius=std::max(30.0f,extent*23.0f);
+ const float radial=std::fabs(std::hypot(x-ox,y-oy)-radius);
+ if(radial<11.0f){
+  const float dx=x-ox,dy=y-oy;
+  int axis=(std::fabs(dx)>std::fabs(dy))?2:1;
+  return 3+axis; // 4/5 are screen-space rotation rings.
+ }
  for(int i=0;i<3;++i){float x0,y0,x1,y1;
-  if(!ProjectPoint(vp,origin,width_,height_,x0,y0)||
-     !ProjectPoint(vp,origin+axes[i]*1.5f,width_,height_,x1,y1))continue;
+  if(!ProjectPoint(vp,origin,width_,height_,x0,y0)||!ProjectPoint(vp,origin+axes[i]*(extent*1.5f),width_,height_,x1,y1))continue;
   float t=0;const float d=SegmentDistanceSquared(x,y,x0,y0,x1,y1,t);
   if(t>=0.08f&&d<best){best=d;selectedAxis=i+1;}
  }
@@ -152,7 +168,7 @@ int OpenGLES3Renderer::PickEntity(float x,float y)const{
  if(!scene_||!engine_)return 0;
  const Mat4 vp=ViewProjection();float best=std::numeric_limits<float>::max();int picked=0;
  for(const Entity& e:scene_->Entities()){
-  if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
+  if(!e.visible)continue;
   float sx=0,sy=0,edgeX=0,edgeY=0;
   const float worldRadius=std::max({std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)});
   if(!ProjectPoint(vp,e.transform.position,width_,height_,sx,sy)||
@@ -163,18 +179,31 @@ int OpenGLES3Renderer::PickEntity(float x,float y)const{
  }
  return picked;
 }
-void OpenGLES3Renderer::DragGizmoAxis(int axis,float dx,float dy){
- if(axis<1||axis>3||!scene_||!engine_)return;
- const Entity*entity=scene_->Find(engine_->Selected());if(!entity)return;
+void OpenGLES3Renderer::DragGizmoAxis(int handle,float dx,float dy){
+ if(handle<1||handle>9||!scene_||!engine_)return;
+ Entity* entity=const_cast<Scene*>(scene_)->Find(engine_->Selected());if(!entity)return;
+ if(handle>=4&&handle<=6){
+  const int component=handle-4;
+  const float delta=(dx-dy)*.009f;
+  if(component==0)entity->transform.rotation.x+=delta;
+  else if(component==1)entity->transform.rotation.y+=delta;
+  else entity->transform.rotation.z+=delta;
+  return;
+ }
+ if(handle>=7){
+  const int axis=handle-6;const float delta=(dx-dy)*.008f;
+  Vec3 s=entity->transform.scale;
+  if(axis==1)s.x=std::copysign(std::max(.01f,std::fabs(s.x)*(1.0f+delta)),s.x);
+  else if(axis==2)s.y=std::copysign(std::max(.01f,std::fabs(s.y)*(1.0f+delta)),s.y);
+  else s.z=std::copysign(std::max(.01f,std::fabs(s.z)*(1.0f+delta)),s.z);
+  engine_->SetScale(entity->id,s);return;
+ }
  const Vec3 origin=entity->transform.position;
- const Vec3 direction=axis==1?Vec3{1,0,0}:axis==2?Vec3{0,1,0}:Vec3{0,0,1};
+ const Vec3 direction=handle==1?Vec3{1,0,0}:handle==2?Vec3{0,1,0}:Vec3{0,0,1};
  float x0,y0,x1,y1;const Mat4 vp=ViewProjection();
- if(!ProjectPoint(vp,origin,width_,height_,x0,y0)||
-    !ProjectPoint(vp,origin+direction*1.5f,width_,height_,x1,y1))return;
- const float vx=x1-x0,vy=y1-y0,pixels=std::sqrt(vx*vx+vy*vy);
- if(pixels<2.0f)return;
- const float amount=(dx*vx+dy*vy)/(pixels*pixels)*1.5f;
- engine_->DragSelectedAxis(axis,amount);
+ if(!ProjectPoint(vp,origin,width_,height_,x0,y0)||!ProjectPoint(vp,origin+direction*1.5f,width_,height_,x1,y1))return;
+ const float vx=x1-x0,vy=y1-y0,pixels=std::sqrt(vx*vx+vy*vy);if(pixels<2.0f)return;
+ engine_->DragSelectedAxis(handle,(dx*vx+dy*vy)/(pixels*pixels)*1.5f);
 }
 void OpenGLES3Renderer::DrawLines(const Mat4&vp){
  std::vector<float> gridData,overlayData;
@@ -194,9 +223,21 @@ void OpenGLES3Renderer::DrawLines(const Mat4&vp){
   }
  }
  const Entity*e=scene_->Find(engine_->Selected());const Vec3 o=e?e->transform.position:Vec3{};
- appendLine(overlayData,o,o+Vec3{1.5f,0,0},{1,.12f,.12f});
- appendLine(overlayData,o,o+Vec3{0,1.5f,0},{.12f,1,.2f});
- appendLine(overlayData,o,o+Vec3{0,0,1.5f},{.15f,.45f,1});
+ if(e&&e->visible){
+  const Vec3 half{std::max(.08f,std::fabs(e->transform.scale.x)*1.08f),std::max(.08f,std::fabs(e->transform.scale.y)*1.08f),std::max(.08f,std::fabs(e->transform.scale.z)*1.08f)};
+  Vec3 corners[8];for(int i=0;i<8;++i){Vec3 p{(i&1)?half.x:-half.x,(i&2)?half.y:-half.y,(i&4)?half.z:-half.z};
+   const float cx=std::cos(e->transform.rotation.x),sx=std::sin(e->transform.rotation.x),cy=std::cos(e->transform.rotation.y),sy=std::sin(e->transform.rotation.y),cz=std::cos(e->transform.rotation.z),sz=std::sin(e->transform.rotation.z);
+   Vec3 q{p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx};q={q.x*cy+q.z*sy,q.y,-q.x*sy+q.z*cy};q={q.x*cz-q.y*sz,q.x*sz+q.y*cz,q.z};corners[i]=o+q;
+  }
+  for(int i=0;i<8;++i)for(int bit:{1,2,4})if((i&bit)==0)appendLine(overlayData,corners[i],corners[i|bit],{.15f,.82f,1.0f});
+  const Vec3 axis[3]={{1,0,0},{0,1,0},{0,0,1}};const Vec3 colors[3]={{1,.18f,.16f},{.18f,1,.28f},{.18f,.48f,1}};
+  for(int i=0;i<3;++i){const Vec3 end=o+axis[i]*(std::max({half.x,half.y,half.z})*1.65f);appendLine(overlayData,o,end,colors[i]);const Vec3 side=axis[i==0?1:0]*.12f;appendLine(overlayData,end-side,end+side,colors[i]);}
+  constexpr int ringSegments=48;const float ringRadius=std::max({half.x,half.y,half.z})*1.32f;
+  for(int plane=0;plane<3;++plane)for(int i=0;i<ringSegments;++i){const float a0=6.2831853f*i/ringSegments,a1=6.2831853f*(i+1)/ringSegments;
+   Vec3 p0,p1;if(plane==0){p0={0,std::cos(a0),std::sin(a0)};p1={0,std::cos(a1),std::sin(a1)};}else if(plane==1){p0={std::cos(a0),0,std::sin(a0)};p1={std::cos(a1),0,std::sin(a1)};}else{p0={std::cos(a0),std::sin(a0),0};p1={std::cos(a1),std::sin(a1),0};}
+   appendLine(overlayData,o+p0*ringRadius,o+p1*ringRadius,colors[plane]);
+  }
+ }
  if(brushVisible_){
   const Vec3 color=brushRaise_?Vec3{.18f,1.0f,.28f}:Vec3{1.0f,.18f,.12f};
   constexpr int segments=64;
