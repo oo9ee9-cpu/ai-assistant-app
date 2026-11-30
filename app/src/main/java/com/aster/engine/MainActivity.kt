@@ -152,6 +152,7 @@ class MainActivity:Activity(){
   top.addView(action("تراجع"){undoLast()})
   top.addView(action("القوائم"){panelsVisible=!panelsVisible;leftPanelVisible=panelsVisible;rightPanelVisible=panelsVisible;leftPanel.visibility=if(leftPanelVisible)View.VISIBLE else View.GONE;rightPanel.visibility=if(rightPanelVisible)View.VISIBLE else View.GONE;updatePanelArrows();glView.requestLayout()})
   top.addView(action("النماذج"){showModelLibrary()})
+  top.addView(action("الأدوات"){showToolsPanel()})
   top.addView(action("حفر"){nudgeSelectedHeight("الحفر", -1f)})
   top.addView(action("رفع"){nudgeSelectedHeight("الرفع", 1f)})
   top.addView(action("✓ تثبيت"){confirmPlacement()})
@@ -499,6 +500,61 @@ class MainActivity:Activity(){
    leftPanel.visibility=if(leftPanelVisible)View.VISIBLE else View.GONE;rightPanel.visibility=if(rightPanelVisible)View.VISIBLE else View.GONE;leftPanelToggle.visibility=View.VISIBLE;rightPanelToggle.visibility=View.VISIBLE;updatePanelArrows();viewportHeader.visibility=View.VISIBLE;editorFooter.visibility=View.VISIBLE;playJoystick.visibility=View.GONE;refreshInspector();saveProject();glView.requestRender();toast("عدت إلى وضع التطوير")
   }
  }
+ private fun showToolsPanel(){
+  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(6),dp(14),dp(6))}
+  val scroll=android.widget.ScrollView(this).apply{addView(box)}
+  val id=ids[selected]?:0
+  val initial=if(id>0)nativeGetTransform(id) else FloatArray(17)
+  val sphereTitle=label("حجم الدائرة المحددة",11,true)
+  val sphereValue=label("اختر Sphere ثم اسحب لتغيير الحجم",9)
+  val sphere=android.widget.SeekBar(this).apply{max=190;progress=100;isEnabled=selected.startsWith("Sphere")}
+  sphere.setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener{
+   override fun onProgressChanged(seek:android.widget.SeekBar?,progress:Int,fromUser:Boolean){
+    if(!fromUser||id<=0)return
+    val factor=.1f+progress/100f
+    sphereValue.text="الحجم: %.2f×".format(factor)
+    glView.queueEvent{nativeSetScale(id,initial[3]*factor,initial[4]*factor,initial[5]*factor)}
+    refreshInspector();glView.requestRender()
+   }
+   override fun onStartTrackingTouch(seek:android.widget.SeekBar?){}
+   override fun onStopTrackingTouch(seek:android.widget.SeekBar?){saveProject()}
+  })
+  box.addView(section("حجم الدائرة"));box.addView(sphereTitle);box.addView(sphereValue);box.addView(sphere)
+  val floorValue=label("ارتفاع العنصر المحدد: %.2f m".format(if(id>0)initial[1] else 0f),9)
+  val floor=android.widget.SeekBar(this).apply{max=400;progress=200;isEnabled=id>0}
+  floor.setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener{
+   override fun onProgressChanged(seek:android.widget.SeekBar?,progress:Int,fromUser:Boolean){
+    if(!fromUser||id<=0)return
+    val y=(progress-200)/20f
+    floorValue.text="ارتفاع العنصر: %.2f m".format(y)
+    glView.queueEvent{nativeSetPosition(id,initial[0],y,initial[2])}
+    refreshInspector();glView.requestRender()
+   }
+   override fun onStartTrackingTouch(seek:android.widget.SeekBar?){}
+   override fun onStopTrackingTouch(seek:android.widget.SeekBar?){saveProject()}
+  })
+  box.addView(section("ارتفاع الأرض / العنصر"));box.addView(floorValue);box.addView(floor)
+  box.addView(section("معاينة الخامات ورفع خامة من الهاتف"))
+  val material=materialsByEntity[selected]?:JSONObject()
+  val previews=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+  val maps=listOf("albedo" to "أساسية","normal" to "طبيعية","roughness" to "خشونة","ao" to "إضاءة")
+  maps.forEach{(key,title)->
+   val card=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER;setPadding(dp(5),dp(4),dp(5),dp(4));setBackgroundColor(Color.rgb(34,48,64))}
+   val swatch=View(this).apply{setBackgroundColor(when(key){"albedo"->Color.rgb(75,145,180);"normal"->Color.rgb(125,85,170);"roughness"->Color.rgb(125,125,125);else->Color.rgb(90,110,85)})}
+   card.addView(swatch,LinearLayout.LayoutParams(dp(44),dp(34)))
+   card.addView(label(if(material.optString(key+"Path").isBlank())title else "✓ "+title,8,true))
+   previews.addView(card,LinearLayout.LayoutParams(0,dp(64),1f))
+  }
+  box.addView(previews)
+  box.addView(action("＋ رفع / استبدال خرائط الخامة من الهاتف"){pickPbrTexture()})
+  box.addView(section("أدوات التضاريس"))
+  box.addView(action("⛰ تشغيل فرشاة التضاريس"){terrainEdit=true;brushRaise=true;toast("اسحب على الأرض لرفعها");glView.requestRender()})
+  box.addView(action("رفع الأرض"){terrainEdit=true;brushRaise=true;glView.requestRender();toast("وضع رفع الأرض مفعّل")})
+  box.addView(action("عمل حفرة"){terrainEdit=true;brushRaise=false;glView.requestRender();toast("وضع الحفر مفعّل")})
+  box.addView(action("إعدادات الفرشاة (الحجم والقوة)"){editTerrainBrush()})
+  box.addView(action("إيقاف تعديل التضاريس"){terrainEdit=false;glView.requestRender();toast("تم إيقاف فرشاة التضاريس")})
+  AlertDialog.Builder(this).setTitle("لوحة أدوات العالم").setView(scroll).setPositiveButton("حفظ وإغلاق"){_,_->saveProject();refreshInspector();glView.requestRender()}.setNegativeButton("إغلاق",null).show()
+ }
  private fun showModelSources(){
   val content=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(6),dp(12),dp(6))}
   val scroll=android.widget.ScrollView(this).apply{addView(content)}
@@ -579,7 +635,7 @@ class MainActivity:Activity(){
    setOnTouchListener{_,e->when(e.actionMasked){
     MotionEvent.ACTION_DOWN->{x0=e.x;y0=e.y;downX=e.x;downY=e.y;touchMoved=false;activeAxis=if(!playing&&!terrainEdit&&gizmo)nativePickGizmoAxis(e.x,e.y)else 0;if(terrainEdit&&!playing){lastBrushX=e.x;lastBrushY=e.y;glView.queueEvent{nativeSetTerrainBrush(e.x,e.y,brushRadius,brushRaise)}};true}
     MotionEvent.ACTION_POINTER_DOWN->{oldDist=dist(e);x0=midX(e);y0=midY(e);true}
-    MotionEvent.ACTION_MOVE->{if(terrainEdit&&!playing&&e.pointerCount==1){lastBrushX=e.x;lastBrushY=e.y;val moved=kotlin.math.hypot(e.x-downX,e.y-downY)>resources.displayMetrics.density*3;if(moved)touchMoved=true;glView.queueEvent{nativeSetTerrainBrush(e.x,e.y,brushRadius,brushRaise);if(moved)nativeSculptTerrain(e.x,e.y,if(brushRaise)brushStrength else -brushStrength)}}else if(e.pointerCount>=2){touchMoved=true;val d=dist(e);if(oldDist>0&&d>0)nativeZoom(oldDist/d);nativePan(midX(e)-x0,midY(e)-y0);oldDist=d;x0=midX(e);y0=midY(e)}else{val totalX=e.x-downX;val totalY=e.y-downY;if(kotlin.math.hypot(totalX,totalY)>resources.displayMetrics.density*8)touchMoved=true;if(touchMoved){val dx=e.x-x0;val dy=e.y-y0;if(playing){nativePlayLook(dx,dy)}else{if(activeAxis!=0)nativeDragGizmoAxis(activeAxis,dx,dy)else nativeOrbit(dx,dy)};x0=e.x;y0=e.y}};requestRender();true}
+    MotionEvent.ACTION_MOVE->{if(terrainEdit&&!playing&&e.pointerCount==1){lastBrushX=e.x;lastBrushY=e.y;val moved=kotlin.math.hypot(e.x-downX,e.y-downY)>resources.displayMetrics.density*3;if(moved)touchMoved=true;glView.queueEvent{nativeSetTerrainBrush(e.x,e.y,brushRadius,brushRaise);if(moved)nativeSculptTerrain(e.x,e.y,if(brushRaise)brushStrength else -brushStrength)}}else if(e.pointerCount>=2){touchMoved=true;val d=dist(e);if(oldDist>0&&d>0){val factor=oldDist/d;val panX=midX(e)-x0;val panY=midY(e)-y0;queueEvent{nativeZoom(factor);nativePan(panX,panY)}};oldDist=d;x0=midX(e);y0=midY(e)}else{val totalX=e.x-downX;val totalY=e.y-downY;if(kotlin.math.hypot(totalX,totalY)>resources.displayMetrics.density*8)touchMoved=true;if(touchMoved){val dx=e.x-x0;val dy=e.y-y0;if(playing){queueEvent{nativePlayLook(dx,dy)}}else{if(activeAxis!=0)queueEvent{nativeDragGizmoAxis(activeAxis,dx,dy)}else queueEvent{nativeOrbit(dx,dy)}};x0=e.x;y0=e.y}};requestRender();true}
     MotionEvent.ACTION_UP->{if(!touchMoved&&e.pointerCount==1&&!terrainEdit){val hit=nativePickEntity(e.x,e.y);val name=ids.entries.firstOrNull{it.value==hit}?.key;if(name!=null)runOnUiThread{select(name)}};oldDist=0f;activeAxis=0;true}
     MotionEvent.ACTION_CANCEL->{oldDist=0f;activeAxis=0;true};else->true
    }}
