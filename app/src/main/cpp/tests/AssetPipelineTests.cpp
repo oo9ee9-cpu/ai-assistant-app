@@ -10,7 +10,7 @@ int main(){
     assert(!invalid);
     assert(!invalid.error.empty());
     std::filesystem::remove(path);
-    const auto unsupported=aster::GltfImporter::Load("asset.obj");
+    const auto unsupported=aster::GltfImporter::Load("asset.fbx");
     assert(!unsupported&&unsupported.error.find("الصيغ المدعومة حالياً")!=std::string::npos);
     return 0;
 }
