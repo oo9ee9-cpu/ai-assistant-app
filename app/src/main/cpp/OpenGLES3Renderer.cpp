@@ -48,19 +48,25 @@ vec3 filmic(vec3 x){
 void main(){
  bool ground=uIsGround==1;
  vec2 uv=ground?(vWorldPosition.xz/28.0)*uTiling:vUv*uTiling;
- vec4 base=uBaseColor;
- if(uHasTexture==1){
-  vec4 primary=texture(uBaseTexture,sampleUv);
-  if(ground){
-   vec4 detail=texture(uBaseTexture,sampleUv*4.0+vec2(0.173,0.317));
-   float macroMix=smoothstep(0.12,0.88,detail.r*0.22+primary.r*0.78);
-   base*=mix(primary,detail,0.18+macroMix*0.12);
-  }else base*=primary;
- }
  vec3 l=normalize(uLightDirection),v=normalize(uCameraPosition-vWorldPosition),h=normalize(l+v);
  vec2 sampleUv=uv;
  if(uHasHeight==1){float heightSample=texture(uHeightTexture,uv).r;sampleUv+=vec2(v.x,-v.z)*(heightSample-0.5)*0.045;}
  vec3 n=mappedNormal(normalize(vNormal),sampleUv);
+ vec4 base=uBaseColor;
+ if(ground){
+  float slope=1.0-clamp(normalize(vNormal).y,0.0,1.0);
+  float noise=0.5+0.5*sin(vWorldPosition.x*1.73+sin(vWorldPosition.z*1.21))*sin(vWorldPosition.z*1.57);
+  float rockW=smoothstep(0.34,0.76,slope);
+  float gravelW=(1.0-rockW)*smoothstep(0.56,0.84,noise);
+  float soilW=(1.0-rockW)*(1.0-gravelW)*smoothstep(0.36,0.72,0.58+0.24*noise-slope*0.2);
+  float grassW=max(0.0,1.0-rockW-gravelW-soilW);
+  vec3 grass=uHasTexture==1?texture(uBaseTexture,sampleUv).rgb:vec3(0.19,0.34,0.12);
+  vec3 soil=vec3(0.34,0.22,0.12)*(0.88+0.16*noise);
+  vec3 gravel=vec3(0.39,0.38,0.34)*(0.90+0.18*noise);
+  vec3 rock=vec3(0.31,0.32,0.33)*(0.92+0.14*noise);
+  float total=max(grassW+soilW+gravelW+rockW,0.001);
+  base.rgb=(grass*grassW+soil*soilW+gravel*gravelW+rock*rockW)/total;
+ }else if(uHasTexture==1){base*=texture(uBaseTexture,sampleUv);}
  float sampledRough=uHasRough==1?texture(uRoughTexture,sampleUv).r:uRoughness;
  float rough=clamp(sampledRough,ground?0.52:0.055,1.0);
  float metal=ground?0.0:clamp(uMetallic,0.0,1.0);
@@ -427,6 +433,13 @@ bool OpenGLES3Renderer::SculptAtScreen(float screenX,float screenY,float strengt
 bool OpenGLES3Renderer::SculptTerrain(float screenX,float screenY,float strength){
  if(!scene_||!std::isfinite(strength))return false;
  return SculptAtScreen(screenX,screenY,strength);
+}
+bool OpenGLES3Renderer::SmoothTerrainAtScreen(float screenX,float screenY,float strength){
+ if(!scene_||!std::isfinite(strength)||strength<=0.0f)return false;
+ Vec3 point;if(!ScreenToTerrain(screenX,screenY,point))return false;
+ const bool changed=const_cast<Scene*>(scene_)->Terrain().Smooth(point.x,point.z,brushRadius_,strength);
+ if(changed){brushPosition_=point;float h=0.0f;if(scene_->Terrain().SampleHeight(point.x,point.z,h))brushPosition_.y=h;brushVisible_=true;terrainRevision_=0;}
+ return changed;
 }
 bool OpenGLES3Renderer::SetMaterialTextures(EntityId id,const std::string& a,const std::string& n,const std::string& r,const std::string& ao,const std::string& height,std::string& error){if(!scene_||!scene_->Find(id)){error="العنصر المحدد غير موجود";return false;}auto load=[](const std::string& path)->GLuint{if(path.empty())return 0;std::ifstream f(path,std::ios::binary);if(!f)return 0;f.seekg(0,std::ios::end);auto z=f.tellg();if(z<=0||z>static_cast<std::streamoff>(256*1024*1024))return 0;std::vector<unsigned char>b(static_cast<size_t>(z));f.seekg(0);if(!f.read(reinterpret_cast<char*>(b.data()),z))return 0;int w=0,h=0,c=0;stbi_uc*p=stbi_load_from_memory(b.data(),(int)b.size(),&w,&h,&c,4);if(!p||w<=0||h<=0){if(p)stbi_image_free(p);return 0;}GLuint t=0;glGenTextures(1,&t);glBindTexture(GL_TEXTURE_2D,t);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,p);glGenerateMipmap(GL_TEXTURE_2D);stbi_image_free(p);return t;};PbrSet q;q.albedo=load(a);q.normal=load(n);q.roughness=load(r);q.ao=load(ao);q.height=load(height);if((!a.empty()&&!q.albedo)||(!n.empty()&&!q.normal)||(!r.empty()&&!q.roughness)||(!ao.empty()&&!q.ao)||(!height.empty()&&!q.height)){for(GLuint t:{q.albedo,q.normal,q.roughness,q.ao,q.height})if(t)glDeleteTextures(1,&t);error="تعذر قراءة الخرائط؛ استخدم PNG أو JPG";return false;}auto old=pbr_.find(id);if(old!=pbr_.end()){q.tiling=old->second.tiling;for(GLuint t:{old->second.albedo,old->second.normal,old->second.roughness,old->second.ao,old->second.height})if(t)glDeleteTextures(1,&t);}pbr_[id]=q;error.clear();return true;}
 void OpenGLES3Renderer::SetMaterialTiling(EntityId id,float v){if(std::isfinite(v))pbr_[id].tiling=std::clamp(v,.1f,64.0f);}
