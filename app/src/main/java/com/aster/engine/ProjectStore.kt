@@ -132,6 +132,7 @@ object ProjectStore {
     n.contains("normalgl")||n.contains("normal_dx")||n.contains("normal")||n.contains("_nor")->"normal"
     n.contains("roughness")||n.contains("_rough")->"roughness"
     n.contains("ambientocclusion")||n.contains("_ao")||n.contains("occlusion")->"ao"
+    n.contains("height")||n.contains("displacement")||n.contains("disp")->"height"
     n.contains("color")||n.contains("albedo")||n.contains("diffuse")||n.contains("_col")->"albedo"
     else->null
    }
