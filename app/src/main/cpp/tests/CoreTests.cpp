@@ -90,6 +90,12 @@ int main(){
  assert(terrainSmooth.GetScene().Terrain().Smooth(0.0f,0.0f,2.0f,1.0f));
  assert(terrainSmooth.GetScene().Terrain().Heights()[32*65+32]<2.0f);
  assert(terrainSmooth.GetScene().Terrain().Heights()[0]==0.0f);
+ // Flattening blends nearby vertices toward the height sampled at the brush center.
+ Engine terrainFlatten;std::vector<float> plateau(65*65,0.0f);plateau[32*65+32]=2.0f;
+ assert(terrainFlatten.GetScene().Terrain().SetHeights(plateau));
+ assert(terrainFlatten.GetScene().Terrain().Flatten(0.0f,0.0f,2.0f,1.0f));
+ assert(std::fabs(terrainFlatten.GetScene().Terrain().Heights()[32*65+32]-2.0f)<1.0e-5f);
+ assert(terrainFlatten.GetScene().Terrain().Heights()[32*65+31]>0.0f);
  // Scene-owned directional lighting is available to the renderer and starts with safe defaults.
  Engine lighting;
  const DirectionalLight& light=lighting.GetScene().Directional();
