@@ -1,11 +1,13 @@
 #include "aster/EngineRuntime.hpp"
 #include "aster/OpenGLES3Renderer.hpp"
+#include "aster/ParticleRenderer.hpp"
 #include <jni.h>
 #include <memory>
 #include <algorithm>
 #include <string>
 #include <vector>
-namespace{aster::Engine engine;std::unique_ptr<aster::OpenGLES3Renderer>renderer;std::string utf(JNIEnv*e,jstring s){if(!s)return {};const char*p=e->GetStringUTFChars(s,nullptr);std::string r=p?p:"";if(p)e->ReleaseStringUTFChars(s,p);return r;}}
+namespace{aster::Engine engine;std::unique_ptr<aster::OpenGLES3Renderer>renderer;aster::ParticleRenderer particles;int surfaceWidth=1,surfaceHeight=1;std::string utf(JNIEnv*e,jstring s){if(!s)return {};const char*p=e->GetStringUTFChars(s,nullptr);std::string r=p?p:"";if(p)e->ReleaseStringUTFChars(s,p);return r;}}
+extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetParticleEffect(JNIEnv*,jobject,jint effect){particles.SetEffect(effect);}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetTerrainBrush(JNIEnv*,jobject,jfloat x,jfloat y,jfloat r,jboolean raise){if(renderer)renderer->UpdateBrush(x,y,r,raise==JNI_TRUE);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_aster_engine_MainActivity_nativeSculptTerrain(JNIEnv*,jobject,jfloat x,jfloat y,jfloat s){return renderer&&renderer->SculptTerrain(x,y,s)?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jstring JNICALL Java_com_aster_engine_MainActivity_nativeSetPbrTextures(JNIEnv*e,jobject,jint id,jstring a,jstring n,jstring r,jstring ao,jstring height){if(!renderer)return e->NewStringUTF("المحرّك الرسومي غير جاهز");std::string error;if(!renderer->SetMaterialTextures((aster::EntityId)id,utf(e,a),utf(e,n),utf(e,r),utf(e,ao),utf(e,height),error))return e->NewStringUTF(error.c_str());return e->NewStringUTF("تم تطبيق خرائط PBR");}
@@ -39,7 +41,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetVe
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_aster_engine_MainActivity_nativeGetTransform(JNIEnv*e,jobject,jint id){float v[17]={0,0,0,1,1,1,0,0,0,0,1,.65f,.05f,1,0,0,0};if(auto*t=engine.GetScene().Find(id)){v[0]=t->transform.position.x;v[1]=t->transform.position.y;v[2]=t->transform.position.z;v[3]=t->transform.scale.x;v[4]=t->transform.scale.y;v[5]=t->transform.scale.z;v[6]=t->transform.rotation.x;v[7]=t->transform.rotation.y;v[8]=t->transform.rotation.z;v[9]=t->body.isStatic;v[10]=t->body.mass;v[11]=t->body.friction;v[12]=t->body.restitution;v[13]=t->body.useGravity;v[14]=t->body.velocity.x;v[15]=t->body.velocity.y;v[16]=t->body.velocity.z;}auto a=e->NewFloatArray(17);e->SetFloatArrayRegion(a,0,17,v);return a;}
 extern "C" JNIEXPORT jstring JNICALL Java_com_aster_engine_MainActivity_nativeImportModel(JNIEnv*e,jobject,jstring path,jint entityId,jboolean autoScale){if(!renderer)return e->NewStringUTF("المحرّك الرسومي غير جاهز");std::string error;if(!renderer->ImportModel(utf(e,path),static_cast<aster::EntityId>(entityId),autoScale==JNI_TRUE,error))return e->NewStringUTF(error.c_str());return e->NewStringUTF("تم استيراد النموذج وعرضه");}
 extern "C" JNIEXPORT jstring JNICALL Java_com_aster_engine_MainActivity_nativeGetEngineStatus(JNIEnv*e,jobject){return e->NewStringUTF(engine.IsRunning()?"المحرّك يعمل":"المحرّك متوقف");}
-extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSurfaceCreated(JNIEnv*,jobject){renderer=std::make_unique<aster::OpenGLES3Renderer>(&engine.GetScene(),&engine);renderer->Initialize();}
-extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSurfaceChanged(JNIEnv*,jobject,jint w,jint h){if(renderer)renderer->Resize(w,h);}
-extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeRender(JNIEnv*,jobject,jfloat d){engine.Tick(d);if(renderer)renderer->RenderFrame();}
-extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSurfaceDestroyed(JNIEnv*,jobject){if(renderer){renderer->Shutdown();renderer.reset();}}
+extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSurfaceCreated(JNIEnv*,jobject){renderer=std::make_unique<aster::OpenGLES3Renderer>(&engine.GetScene(),&engine);renderer->Initialize();particles.Initialize();}
+extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSurfaceChanged(JNIEnv*,jobject,jint w,jint h){surfaceWidth=std::max(1,w);surfaceHeight=std::max(1,h);if(renderer)renderer->Resize(w,h);}
+extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeRender(JNIEnv*,jobject,jfloat d){engine.Tick(d);if(renderer)renderer->RenderFrame();const auto vp=aster::Mat4::Perspective(.82f,static_cast<float>(surfaceWidth)/static_cast<float>(surfaceHeight),.1f,100.0f)*aster::Mat4::LookAt(engine.CameraPosition(),engine.CameraTarget(),{0,1,0});particles.UpdateAndRender(d,vp,engine.CameraTarget());}
+extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSurfaceDestroyed(JNIEnv*,jobject){particles.Shutdown();if(renderer){renderer->Shutdown();renderer.reset();}}
