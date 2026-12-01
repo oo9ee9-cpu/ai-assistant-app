@@ -1,5 +1,8 @@
 package com.aster.engine
 import android.content.Context
+import android.app.ActivityManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.FileInputStream
@@ -117,6 +120,18 @@ object ProjectStore {
    }}
    require(target.length()>0){"الملف فارغ"}
   }
+  fun optimizeTexture(file:File){
+   val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+   BitmapFactory.decodeFile(file.absolutePath,bounds)
+   if(bounds.outWidth<=0||bounds.outHeight<=0)return
+   val memoryClass=(c.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.memoryClass?:128
+   val maxDimension=if(memoryClass<=128)1024 else if(memoryClass<=256)1536 else 2048
+   var sample=1
+   while(bounds.outWidth/sample>maxDimension||bounds.outHeight/sample>maxDimension)sample*=2
+   val options=BitmapFactory.Options().apply{inSampleSize=sample;inPreferredConfig=Bitmap.Config.ARGB_8888}
+   val bitmap=BitmapFactory.decodeFile(file.absolutePath,options)?:return
+   try{FileOutputStream(file).use{out->bitmap.compress(Bitmap.CompressFormat.PNG,100,out)}}finally{bitmap.recycle()}
+  }
   fun copyZipEntry(zip:ZipInputStream,target:File,limit:Long):Long{
    var total=0L
    FileOutputStream(target).use{dst->
@@ -148,6 +163,7 @@ object ProjectStore {
    if(kind=="png"||kind=="jpg"){
     val extension=if(kind=="jpg")"jpg" else "png";val target=uniqueFile(displayName,extension)
     if(!staged.renameTo(target)){FileInputStream(staged).use{copyBounded(it,target,512L*1024*1024)};staged.delete()}
+    optimizeTexture(target)
     result.put(role(displayName)?: "albedo",target.absolutePath)
    }else{
     var total=0L;var images=0
@@ -166,6 +182,7 @@ object ProjectStore {
          if(imageKind=="png"||imageKind=="jpg"){
           val actualExt=if(imageKind=="jpg")"jpg" else "png"
           val target=if(temp.extension==actualExt)temp else uniqueFile(normalized,actualExt).also{if(!temp.renameTo(it))throw java.io.IOException("تعذر حفظ صورة من ZIP")}
+          optimizeTexture(target)
           val key=role(normalized);if(key!=null&&!result.has(key))result.put(key,target.absolutePath)
           images++
          }else temp.delete()
