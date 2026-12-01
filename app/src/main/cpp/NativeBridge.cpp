@@ -4,12 +4,15 @@
 #include <memory>
 #include <algorithm>
 #include <string>
+#include <vector>
 namespace{aster::Engine engine;std::unique_ptr<aster::OpenGLES3Renderer>renderer;std::string utf(JNIEnv*e,jstring s){if(!s)return {};const char*p=e->GetStringUTFChars(s,nullptr);std::string r=p?p:"";if(p)e->ReleaseStringUTFChars(s,p);return r;}}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetTerrainBrush(JNIEnv*,jobject,jfloat x,jfloat y,jfloat r,jboolean raise){if(renderer)renderer->UpdateBrush(x,y,r,raise==JNI_TRUE);}
 extern "C" JNIEXPORT jboolean JNICALL Java_com_aster_engine_MainActivity_nativeSculptTerrain(JNIEnv*,jobject,jfloat x,jfloat y,jfloat s){return renderer&&renderer->SculptTerrain(x,y,s)?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT jstring JNICALL Java_com_aster_engine_MainActivity_nativeSetPbrTextures(JNIEnv*e,jobject,jint id,jstring a,jstring n,jstring r,jstring ao){if(!renderer)return e->NewStringUTF("المحرّك الرسومي غير جاهز");std::string error;if(!renderer->SetMaterialTextures((aster::EntityId)id,utf(e,a),utf(e,n),utf(e,r),utf(e,ao),error))return e->NewStringUTF(error.c_str());return e->NewStringUTF("تم تطبيق خرائط PBR");}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetPbrTiling(JNIEnv*,jobject,jint id,jfloat v){if(renderer)renderer->SetMaterialTiling((aster::EntityId)id,v);}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetAtmosphere(JNIEnv*,jobject,jfloat r,jfloat g,jfloat b,jfloat fog,jfloat intensity){if(renderer)renderer->SetAtmosphere({r,g,b},fog);engine.GetScene().Directional().intensity=std::clamp(intensity,0.0f,4.0f);}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_aster_engine_MainActivity_nativeGetTerrainHeights(JNIEnv*e,jobject){const auto&v=engine.GetScene().Terrain().Heights();jfloatArray out=e->NewFloatArray(static_cast<jsize>(v.size()));if(out&&!v.empty())e->SetFloatArrayRegion(out,0,static_cast<jsize>(v.size()),v.data());return out;}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_aster_engine_MainActivity_nativeSetTerrainHeights(JNIEnv*e,jobject,jfloatArray values){if(!values)return JNI_FALSE;jsize n=e->GetArrayLength(values);if(n!=65*65)return JNI_FALSE;std::vector<float>v(static_cast<size_t>(n));e->GetFloatArrayRegion(values,0,n,v.data());return engine.GetScene().Terrain().SetHeights(v)?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeResetScene(JNIEnv*,jobject){engine.GetScene().Clear();engine.Select(0);}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeStartEngine(JNIEnv*,jobject){engine.Start();}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetThirdPerson(JNIEnv*,jobject,jint id,jboolean enabled){engine.SetThirdPerson(static_cast<aster::EntityId>(id),enabled==JNI_TRUE);}
