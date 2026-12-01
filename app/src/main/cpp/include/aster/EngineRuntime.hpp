@@ -68,7 +68,7 @@ class Engine{
 public:void Start();void Stop();void Tick(double);bool IsRunning()const{return running_;}std::uint64_t FrameCount()const{return frames_;}
  Scene& GetScene(){return scene_;}AssetRegistry& Assets(){return assets_;}
  void Select(EntityId id){selected_=id;}EntityId Selected()const{return selected_;}
- void SetPosition(EntityId,Vec3);void SetScale(EntityId,Vec3);void SetStatic(EntityId,bool);void SetScript(EntityId,const std::string&);
+ void SetPosition(EntityId,Vec3);bool SnapSelectedToTerrain(float gridSize);void SetScale(EntityId,Vec3);void SetStatic(EntityId,bool);void SetScript(EntityId,const std::string&);
  void SetVelocity(EntityId,Vec3);Vec3 Velocity(EntityId)const;void SetThirdPerson(EntityId,bool);void PlayMove(float forward,float strafe,float dt);void PlayLook(float dx,float dy);
  void DragSelected(float dx,float dy);void DragSelectedAxis(int axis,float amount);
  void Orbit(float dx,float dy);void Pan(float dx,float dy);void Zoom(float factor);
