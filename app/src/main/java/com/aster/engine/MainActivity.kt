@@ -36,6 +36,7 @@ class MainActivity:Activity(){
  private external fun nativeSetTerrainBrush(x:Float,y:Float,radius:Float,raise:Boolean)
  private external fun nativeSculptTerrain(x:Float,y:Float,strength:Float):Boolean
  private external fun nativeSmoothTerrain(x:Float,y:Float,strength:Float):Boolean
+ private external fun nativeFlattenTerrain(x:Float,y:Float,strength:Float):Boolean
  private external fun nativeResetScene()
  private external fun nativeStartEngine()
  private external fun nativeStopEngine()
@@ -660,6 +661,7 @@ class MainActivity:Activity(){
   box.addView(action("عمل حفرة"){terrainEdit=true;brushRaise=false;glView.requestRender();toast("وضع الحفر مفعّل")})
   box.addView(action("إعدادات الفرشاة (الحجم والقوة)"){editTerrainBrush()})
   box.addView(action("تسوية التضاريس حول موضع الفرشاة"){if(lastBrushX>0f&&lastBrushY>0f){glView.queueEvent{if(nativeSmoothTerrain(lastBrushX,lastBrushY,.72f))runOnUiThread{saveProject()}};toast("تم تطبيق تسوية ناعمة") }else toast("حرّك الفرشاة فوق الأرض أولاً")})
+  box.addView(action("تسوية إلى ارتفاع نقطة الفرشاة"){if(lastBrushX>0f&&lastBrushY>0f){glView.queueEvent{if(nativeFlattenTerrain(lastBrushX,lastBrushY,1.0f))runOnUiThread{saveProject()}};toast("تم تسوية المنطقة إلى ارتفاع مركز الفرشاة")}else toast("حرّك الفرشاة فوق الأرض أولاً")})
   box.addView(action("إيقاف تعديل التضاريس"){terrainEdit=false;glView.requestRender();toast("تم إيقاف فرشاة التضاريس")})
   AlertDialog.Builder(this).setTitle("لوحة أدوات العالم").setView(scroll).setPositiveButton("حفظ وإغلاق"){_,_->saveProject();refreshInspector();glView.requestRender()}.setNegativeButton("إغلاق",null).show()
  }
