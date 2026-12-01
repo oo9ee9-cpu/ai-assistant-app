@@ -659,7 +659,7 @@ class MainActivity:Activity(){
   box.addView(action("رفع الأرض"){terrainEdit=true;brushRaise=true;glView.requestRender();toast("وضع رفع الأرض مفعّل")})
   box.addView(action("عمل حفرة"){terrainEdit=true;brushRaise=false;glView.requestRender();toast("وضع الحفر مفعّل")})
   box.addView(action("إعدادات الفرشاة (الحجم والقوة)"){editTerrainBrush()})
-  box.addView(action("تسوية التضاريس حول موضع الفرشاة"){if(lastBrushX>0f&&lastBrushY>0f){glView.queueEvent{if(nativeSmoothTerrain(lastBrushX,lastBrushY,.72f))runOnUiThread{saveTerrainHeights()}};toast("تم تطبيق تسوية ناعمة") }else toast("حرّك الفرشاة فوق الأرض أولاً")})
+  box.addView(action("تسوية التضاريس حول موضع الفرشاة"){if(lastBrushX>0f&&lastBrushY>0f){glView.queueEvent{if(nativeSmoothTerrain(lastBrushX,lastBrushY,.72f))runOnUiThread{saveProject()}};toast("تم تطبيق تسوية ناعمة") }else toast("حرّك الفرشاة فوق الأرض أولاً")})
   box.addView(action("إيقاف تعديل التضاريس"){terrainEdit=false;glView.requestRender();toast("تم إيقاف فرشاة التضاريس")})
   AlertDialog.Builder(this).setTitle("لوحة أدوات العالم").setView(scroll).setPositiveButton("حفظ وإغلاق"){_,_->saveProject();refreshInspector();glView.requestRender()}.setNegativeButton("إغلاق",null).show()
  }
