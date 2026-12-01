@@ -21,6 +21,11 @@ bool TerrainHeightfield::SetSize(float width,float depth){
  if(std::fabs(width-width_)<1e-4f&&std::fabs(depth-depth_)<1e-4f)return false;
  width_=width;depth_=depth;RebuildNormals();++revision_;return true;
 }
+bool TerrainHeightfield::SetHeights(const std::vector<float>& values){
+ if(values.size()!=heights_.size())return false;
+ for(float v:values)if(!std::isfinite(v)||std::fabs(v)>10000.0f)return false;
+ heights_=values;RebuildNormals();++revision_;return true;
+}
 bool TerrainHeightfield::SampleHeight(float worldX,float worldZ,float& height)const{
  if(!std::isfinite(worldX)||!std::isfinite(worldZ))return false;
  const float gx=(worldX/width_+0.5f)*static_cast<float>(columns_-1),gz=(worldZ/depth_+0.5f)*static_cast<float>(rows_-1);
