@@ -26,6 +26,7 @@ extern "C" JNIEXPORT jint JNICALL Java_com_aster_engine_MainActivity_nativePickE
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeDragGizmoAxis(JNIEnv*,jobject,jint a,jfloat x,jfloat y){if(renderer)renderer->DragGizmoAxis(a,x,y);}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetEntityScript(JNIEnv*e,jobject,jint id,jstring script){engine.SetScript(static_cast<aster::EntityId>(id),utf(e,script));}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetPosition(JNIEnv*,jobject,jint id,jfloat x,jfloat y,jfloat z){engine.SetPosition(id,{x,y,z});}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_aster_engine_MainActivity_nativeSnapSelectedToTerrain(JNIEnv*,jobject,jfloat grid){return engine.SnapSelectedToTerrain(grid)?JNI_TRUE:JNI_FALSE;}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetScale(JNIEnv*,jobject,jint id,jfloat x,jfloat y,jfloat z){engine.SetScale(id,{x,y,z});}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetRotation(JNIEnv*,jobject,jint id,jfloat x,jfloat y,jfloat z){if(auto*t=engine.GetScene().Find(id))t->transform.rotation={x,y,z};}
 extern "C" JNIEXPORT void JNICALL Java_com_aster_engine_MainActivity_nativeSetStatic(JNIEnv*,jobject,jint id,jboolean v){engine.SetStatic(id,v==JNI_TRUE);}
