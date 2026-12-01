@@ -31,6 +31,7 @@ class MainActivity:Activity(){
  private external fun nativeImportModel(path:String,entityId:Int,autoScale:Boolean):String
  private external fun nativeSetPbrTextures(id:Int,albedo:String,normal:String,roughness:String,ao:String):String
  private external fun nativeSetPbrTiling(id:Int,value:Float)
+ private external fun nativeSetAtmosphere(r:Float,g:Float,b:Float,fog:Float,intensity:Float)
  private external fun nativeSetTerrainBrush(x:Float,y:Float,radius:Float,raise:Boolean)
  private external fun nativeSculptTerrain(x:Float,y:Float,strength:Float):Boolean
  private external fun nativeResetScene()
@@ -104,6 +105,7 @@ class MainActivity:Activity(){
  private var brushRadius=2f
  private var brushStrength=.45f
  private var brushRaise=true
+ private var skyR=.34f;private var skyG=.52f;private var skyB=.68f;private var fogDensity=.012f;private var lightIntensity=1.15f
  private var lastBrushX=0f
  private var lastBrushY=0f
  private val bg=Color.rgb(12,17,25);private val panel=Color.rgb(21,29,40);private val head=Color.rgb(16,23,33)
@@ -116,6 +118,7 @@ class MainActivity:Activity(){
  }
  private fun loadProject(){
   val data=ProjectStore.read(this,projectId);projectName=data.optString("name","Untitled Project");projectTemplate=data.optString("template","3D Starter")
+  val environment=data.optJSONObject("environment")?:JSONObject();skyR=environment.optDouble("skyR",.34).toFloat();skyG=environment.optDouble("skyG",.52).toFloat();skyB=environment.optDouble("skyB",.68).toFloat();fogDensity=environment.optDouble("fogDensity",.012).toFloat();lightIntensity=environment.optDouble("lightIntensity",1.15).toFloat()
   modelPaths.clear();val saved=data.optJSONArray("assets")?:JSONArray();for(i in 0 until saved.length())modelPaths.add(saved.optString(i));modelByEntity.clear();scriptsByEntity.clear();componentsByEntity.clear();materialsByEntity.clear()
   nativeResetScene();names.clear();ids.clear();names.add("Camera");names.add("Directional Light");nextId=1
   val entities=data.optJSONArray("entities")?:JSONArray()
@@ -142,7 +145,7 @@ class MainActivity:Activity(){
    val se=ProjectStore.entity(name,kind,v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9]>.5f,v[10],v[11],v[12],v[13]>.5f,v[14],v[15],v[16]);se.put("assetPath",modelByEntity[name]?:"").put("script",scriptsByEntity[name]?:"").put("components",componentsByEntity[name]?:JSONObject().put("Transform",true).put("Physics",true)).put("material",materialsByEntity[name]?:JSONObject().put("baseColor","#50BFD8").put("metallic",0.0).put("roughness",.72));array.put(se)
   }
   ProjectStore.save(this,projectId,projectName,projectTemplate,array)
-  val data=ProjectStore.read(this,projectId);val assets=JSONArray();modelPaths.forEach{assets.put(it)};data.put("assets",assets).put("playSettings",JSONObject().put("cameraMode","thirdPerson").put("followPlayer",true).put("touchOrbit",true).put("fogEnabled",true));ProjectStore.writeRaw(this,projectId,data)
+  val data=ProjectStore.read(this,projectId);val assets=JSONArray();modelPaths.forEach{assets.put(it)};data.put("assets",assets).put("playSettings",JSONObject().put("cameraMode","thirdPerson").put("followPlayer",true).put("touchOrbit",true).put("fogEnabled",true)).put("environment",JSONObject().put("skyR",skyR).put("skyG",skyG).put("skyB",skyB).put("fogDensity",fogDensity).put("lightIntensity",lightIntensity));ProjectStore.writeRaw(this,projectId,data)
  }
  private fun buildEditor(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg);setPadding(dp(5),dp(3),dp(5),dp(3))}
@@ -153,6 +156,7 @@ class MainActivity:Activity(){
   top.addView(action("تراجع"){undoLast()})
   top.addView(action("القوائم"){panelsVisible=!panelsVisible;leftPanelVisible=panelsVisible;rightPanelVisible=panelsVisible;leftPanel.visibility=if(leftPanelVisible)View.VISIBLE else View.GONE;rightPanel.visibility=if(rightPanelVisible)View.VISIBLE else View.GONE;updatePanelArrows();glView.requestLayout()})
   top.addView(action("النماذج"){showModelLibrary()})
+  top.addView(action("الجو والسماء"){showAtmosphereSettings()})
   top.addView(action("الأدوات"){showToolsPanel()})
   top.addView(action("حفر"){nudgeSelectedHeight("الحفر", -1f)})
   top.addView(action("رفع"){nudgeSelectedHeight("الرفع", 1f)})
@@ -194,7 +198,7 @@ class MainActivity:Activity(){
   work.addView(right,LinearLayout.LayoutParams(0,-1,.22f))
   updatePanelArrows()
   root.addView(work,LinearLayout.LayoutParams(-1,0,1f));editorFooter=label("نواة C++20 • حفظ محلي للمشروع • أندرويد",9);root.addView(editorFooter,LinearLayout.LayoutParams(-1,dp(24)))
-  setContentView(root);if(selected.isNotEmpty())select(selected)else{rebuildHierarchy();refreshInspector()}
+  setContentView(root);glView.queueEvent{nativeSetAtmosphere(skyR,skyG,skyB,fogDensity,lightIntensity)};if(selected.isNotEmpty())select(selected)else{rebuildHierarchy();refreshInspector()}
  }
  private fun updatePanelArrows(){
   if(::leftPanelToggle.isInitialized){leftPanelToggle.text=if(leftPanelVisible)"‹" else "›";leftPanelToggle.contentDescription=if(leftPanelVisible)"طي التسلسل الهرمي" else "إظهار التسلسل الهرمي"}
@@ -251,6 +255,35 @@ class MainActivity:Activity(){
   AlertDialog.Builder(this).setTitle("فرشاة التضاريس").setView(box)
    .setNegativeButton("إغلاق",null).setPositiveButton("تطبيق"){_,_->brushRaise=mode.isChecked;refreshPreview()}
    .setOnCancelListener{refreshPreview()}.show()
+ }
+ private fun showAtmosphereSettings(){
+  val presets=arrayOf("سماء زرقاء","غروب دافئ","سماء رمادية","ليل")
+  val colors=arrayOf(floatArrayOf(.34f,.52f,.68f),floatArrayOf(.72f,.34f,.18f),floatArrayOf(.38f,.42f,.46f),floatArrayOf(.035f,.055f,.10f))
+  val selectedPreset=colors.indices.minByOrNull{i->kotlin.math.abs(colors[i][0]-skyR)+kotlin.math.abs(colors[i][1]-skyG)+kotlin.math.abs(colors[i][2]-skyB)}?:0
+  var chosen=selectedPreset
+  val densityLabel=label("كثافة الضباب: %.3f".format(fogDensity),12,true)
+  val lightLabel=label("شدة الإضاءة: %.2f".format(lightIntensity),12,true)
+  val density=android.widget.SeekBar(this).apply{max=120;progress=(fogDensity*1000).toInt().coerceIn(0,120)}
+  val light=android.widget.SeekBar(this).apply{max=400;progress=(lightIntensity*100).toInt().coerceIn(0,400)}
+  val radio=android.widget.RadioGroup(this).apply{orientation=1}
+  presets.forEachIndexed{i,name->radio.addView(android.widget.RadioButton(this).apply{text=name;id=100+i;isChecked=i==chosen})}
+  radio.setOnCheckedChangeListener{_,id->chosen=(id-100).coerceIn(0,3)}
+  density.setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener{
+   override fun onProgressChanged(s:android.widget.SeekBar?,v:Int,u:Boolean){fogDensity=v/1000f;densityLabel.text="كثافة الضباب: %.3f".format(fogDensity)}
+   override fun onStartTrackingTouch(s:android.widget.SeekBar?){}
+   override fun onStopTrackingTouch(s:android.widget.SeekBar?){}
+  })
+  light.setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener{
+   override fun onProgressChanged(s:android.widget.SeekBar?,v:Int,u:Boolean){lightIntensity=v/100f;lightLabel.text="شدة الإضاءة: %.2f".format(lightIntensity)}
+   override fun onStartTrackingTouch(s:android.widget.SeekBar?){}
+   override fun onStopTrackingTouch(s:android.widget.SeekBar?){}
+  })
+  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(8),dp(14),dp(4));addView(radio);addView(densityLabel);addView(density);addView(lightLabel);addView(light)}
+  AlertDialog.Builder(this).setTitle("إعدادات الجو والسماء").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("تطبيق"){_,_->
+   skyR=colors[chosen][0];skyG=colors[chosen][1];skyB=colors[chosen][2]
+   glView.queueEvent{nativeSetAtmosphere(skyR,skyG,skyB,fogDensity,lightIntensity)}
+   saveProject();glView.requestRender();toast("تم حفظ إعدادات السماء والضباب والإضاءة")
+  }.show()
  }
  private fun confirmPlacement(){
   val id=ids[selected]?:run{toast("حدد نموذجاً لتثبيته");return}
