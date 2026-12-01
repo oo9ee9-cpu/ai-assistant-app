@@ -33,6 +33,7 @@ public:
  const std::vector<float>& Heights()const{return heights_;}const std::vector<Vec3>& Normals()const{return normals_;}std::uint64_t Revision()const{return revision_;}
  bool SampleHeight(float worldX,float worldZ,float& height)const;
  bool SetSize(float width,float depth);
+ bool SetHeights(const std::vector<float>& values);
  bool Sculpt(float worldX,float worldZ,float radius,float strength);
  void RebuildNormals();
  void BuildMesh(std::vector<TerrainVertex>& vertices,std::vector<std::uint32_t>& indices)const;
