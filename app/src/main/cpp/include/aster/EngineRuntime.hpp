@@ -35,6 +35,7 @@ public:
  bool SetSize(float width,float depth);
  bool SetHeights(const std::vector<float>& values);
  bool Sculpt(float worldX,float worldZ,float radius,float strength);
+ bool Smooth(float worldX,float worldZ,float radius,float strength);
  void RebuildNormals();
  void BuildMesh(std::vector<TerrainVertex>& vertices,std::vector<std::uint32_t>& indices)const;
 private:
