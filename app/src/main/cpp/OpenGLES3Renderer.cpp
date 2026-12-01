@@ -27,48 +27,71 @@ layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aNormal;layout(l
 uniform mat4 uMvp;uniform mat4 uModel;out vec3 vNormal;out vec2 vUv;out vec3 vWorldPosition;
 void main(){vec4 world=uModel*vec4(aPosition,1.0);gl_Position=uMvp*vec4(aPosition,1.0);vWorldPosition=world.xyz;vNormal=transpose(inverse(mat3(uModel)))*aNormal;vUv=aUv;})";
 const char* meshFragment=R"(#version 300 es
-precision highp float;in vec3 vNormal;in vec2 vUv;in vec3 vWorldPosition;out vec4 outColor;
+precision highp float;
+in vec3 vNormal;in vec2 vUv;in vec3 vWorldPosition;out vec4 outColor;
 uniform vec4 uBaseColor;uniform sampler2D uBaseTexture,uNormalTexture,uRoughTexture,uAoTexture;
-uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;uniform vec3 uFogColor;uniform float uFogDensity;uniform vec3 uCameraPosition;uniform vec3 uLightDirection;uniform vec3 uLightColor;uniform float uLightIntensity;uniform vec3 uAmbientColor;uniform float uAmbientIntensity;
-vec3 mappedNormal(vec3 n,vec2 uv){if(uHasNormal==0)return normalize(n);vec3 m=texture(uNormalTexture,uv).xyz*2.0-1.0;vec3 dp1=dFdx(vNormal),dp2=dFdy(vNormal);vec2 du1=dFdx(uv),du2=dFdy(uv);vec3 t=cross(dp2,n)*du1.x+cross(n,dp1)*du2.x;vec3 b=cross(dp2,n)*du1.y+cross(n,dp1)*du2.y;float q=max(max(dot(t,t),dot(b,b)),1e-8);return normalize(mat3(t,b,n)*m*inversesqrt(q));}
+uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;
+uniform vec3 uFogColor;uniform float uFogDensity;uniform vec3 uCameraPosition;uniform vec3 uLightDirection;uniform vec3 uLightColor;uniform float uLightIntensity;uniform vec3 uAmbientColor;uniform float uAmbientIntensity;
+vec3 mappedNormal(vec3 n,vec2 uv){
+ if(uHasNormal==0)return normalize(n);
+ vec3 m=texture(uNormalTexture,uv).xyz*2.0-1.0;
+ vec3 dp1=dFdx(vWorldPosition),dp2=dFdy(vWorldPosition);vec2 du1=dFdx(uv),du2=dFdy(uv);
+ vec3 t=dp1*du2.y-dp2*du1.y;vec3 b=-dp1*du2.x+dp2*du1.x;
+ float inv=max(inversesqrt(max(dot(t,t),dot(b,b))),1e-5);
+ return normalize(mat3(t*inv,b*inv,n)*m);
+}
+vec3 filmic(vec3 x){
+ x=max(vec3(0.0),x);
+ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14;
+ return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0);
+}
 void main(){
- vec2 uv=(uIsGround==1)?(vWorldPosition.xz/28.0)*uTiling:vUv*uTiling;
- vec4 base=uBaseColor;
- if(uHasTexture==1)base*=texture(uBaseTexture,uv);
  bool ground=uIsGround==1;
+ vec2 uv=ground?(vWorldPosition.xz/28.0)*uTiling:vUv*uTiling;
+ vec4 base=uBaseColor;
+ if(uHasTexture==1){
+  vec4 primary=texture(uBaseTexture,uv);
+  if(ground){
+   vec4 detail=texture(uBaseTexture,uv*4.0+vec2(0.173,0.317));
+   float macroMix=smoothstep(0.12,0.88,detail.r*0.22+primary.r*0.78);
+   base*=mix(primary,detail,0.18+macroMix*0.12);
+  }else base*=primary;
+ }
  vec3 n=mappedNormal(normalize(vNormal),uv);
- vec3 l=normalize(uLightDirection);
- vec3 v=normalize(uCameraPosition-vWorldPosition);
- vec3 h=normalize(l+v);
+ vec3 l=normalize(uLightDirection),v=normalize(uCameraPosition-vWorldPosition),h=normalize(l+v);
  float sampledRough=uHasRough==1?texture(uRoughTexture,uv).r:uRoughness;
- float rough=clamp(sampledRough,ground?.58:.045,1.0);
+ float rough=clamp(sampledRough,ground?0.52:0.055,1.0);
  float metal=ground?0.0:clamp(uMetallic,0.0,1.0);
  float ao=uHasAo==1?texture(uAoTexture,uv).r:1.0;
- float nl=max(dot(n,l),0.0);
- float nv=max(dot(n,v),.001);
- float nh=max(dot(n,h),0.0);
- float vh=max(dot(v,h),0.0);
- float a=rough*rough,a2=a*a;
- float d=nh*nh*(a2-1.0)+1.0;
- float D=a2/(3.14159265*d*d);
+ float nl=max(dot(n,l),0.0),nv=max(dot(n,v),0.001),nh=max(dot(n,h),0.0),vh=max(dot(v,h),0.0);
+ float a=rough*rough,a2=a*a,d=nh*nh*(a2-1.0)+1.0;
+ float D=a2/max(3.14159265*d*d,0.0001);
  float k=(rough+1.0)*(rough+1.0)/8.0;
  float G=(nv/(nv*(1.0-k)+k))*(nl/(nl*(1.0-k)+k));
- vec3 f0=mix(vec3(.04),base.rgb,metal);
+ vec3 f0=mix(vec3(0.04),base.rgb,metal);
  vec3 F=f0+(1.0-f0)*pow(1.0-vh,5.0);
- vec3 spec=D*G*F/max(4.0*nv*max(nl,.001),.001);
+ vec3 spec=D*G*F/max(4.0*nv*max(nl,0.001),0.001);
  vec3 kd=(1.0-F)*(1.0-metal);
- spec=min(spec,ground?vec3(.025):vec3(.22));
- float aoFactor=ground?mix(.88,1.0,ao):mix(.82,1.0,ao);
- vec3 ambient=base.rgb*uAmbientColor*(ground?(.78+.12*max(n.y,0.0)):(.38+.18*max(n.y,0.0)))*uAmbientIntensity*aoFactor;
- vec3 direct=kd*base.rgb*uLightColor*nl*uLightIntensity*(ground?(.86):(.653));
- vec3 color=ambient+direct+spec*nl;
- color=color/(color+vec3(1.0));
- float fogDistance=length(uCameraPosition-vWorldPosition);float fogFactor=1.0-exp(-uFogDensity*uFogDensity*fogDistance*fogDistance);color=mix(color,uFogColor,clamp(fogFactor,0.0,0.92));
+ spec=min(spec,ground?vec3(0.035):vec3(0.35));
+ float aoFactor=mix(ground?0.86:0.78,1.0,ao);
+ float hemi=0.5+0.5*max(n.y,0.0);
+ vec3 ambient=base.rgb*uAmbientColor*mix(0.72,1.0,hemi)*uAmbientIntensity*aoFactor;
+ vec3 direct=kd*base.rgb*uLightColor*nl*uLightIntensity*(ground?0.92:0.78);
+ float rim=pow(1.0-nv,3.0)*(ground?0.035:0.11);
+ vec3 color=ambient+direct+spec*nl+uLightColor*rim;
+ color=filmic(color*1.12);
+ color=(color-0.5)*1.035+0.5;
+ color=clamp(color,0.0,1.0);
+ float distanceToCamera=length(uCameraPosition-vWorldPosition);
+ float fogAmount=1.0-exp(-uFogDensity*uFogDensity*distanceToCamera*distanceToCamera);
+ float heightFog=clamp(exp(-max(vWorldPosition.y,0.0)*0.018),0.35,1.0);
+ fogAmount=clamp(fogAmount*mix(0.72,1.0,heightFog),0.0,0.96);
+ color=mix(color,uFogColor,fogAmount);
  color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));
- if(uSelected==1)color=mix(color,vec3(.18,.72,1.0),.12);
+ if(uSelected==1)color=mix(color,vec3(0.18,0.72,1.0),0.12);
  outColor=vec4(color,base.a);
 }
-)";
+)"
 const char* lineVertex=R"(#version 300 es
 layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aColor;
 uniform mat4 uMvp;out vec3 vColor;void main(){gl_Position=uMvp*vec4(aPosition,1.0);vColor=aColor;})";
