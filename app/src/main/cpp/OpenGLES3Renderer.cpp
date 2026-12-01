@@ -29,8 +29,8 @@ void main(){vec4 world=uModel*vec4(aPosition,1.0);gl_Position=uMvp*vec4(aPositio
 const char* meshFragment=R"(#version 300 es
 precision highp float;
 in vec3 vNormal;in vec2 vUv;in vec3 vWorldPosition;out vec4 outColor;
-uniform vec4 uBaseColor;uniform sampler2D uBaseTexture,uNormalTexture,uRoughTexture,uAoTexture;
-uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;
+uniform vec4 uBaseColor;uniform sampler2D uBaseTexture,uNormalTexture,uRoughTexture,uAoTexture,uHeightTexture;
+uniform int uHasTexture,uHasNormal,uHasRough,uHasAo,uHasHeight;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;
 uniform vec3 uFogColor;uniform float uFogDensity;uniform vec3 uCameraPosition;uniform vec3 uLightDirection;uniform vec3 uLightColor;uniform float uLightIntensity;uniform vec3 uAmbientColor;uniform float uAmbientIntensity;
 vec3 mappedNormal(vec3 n,vec2 uv){
  if(uHasNormal==0)return normalize(n);
@@ -50,19 +50,21 @@ void main(){
  vec2 uv=ground?(vWorldPosition.xz/28.0)*uTiling:vUv*uTiling;
  vec4 base=uBaseColor;
  if(uHasTexture==1){
-  vec4 primary=texture(uBaseTexture,uv);
+  vec4 primary=texture(uBaseTexture,sampleUv);
   if(ground){
-   vec4 detail=texture(uBaseTexture,uv*4.0+vec2(0.173,0.317));
+   vec4 detail=texture(uBaseTexture,sampleUv*4.0+vec2(0.173,0.317));
    float macroMix=smoothstep(0.12,0.88,detail.r*0.22+primary.r*0.78);
    base*=mix(primary,detail,0.18+macroMix*0.12);
   }else base*=primary;
  }
- vec3 n=mappedNormal(normalize(vNormal),uv);
  vec3 l=normalize(uLightDirection),v=normalize(uCameraPosition-vWorldPosition),h=normalize(l+v);
- float sampledRough=uHasRough==1?texture(uRoughTexture,uv).r:uRoughness;
+ vec2 sampleUv=uv;
+ if(uHasHeight==1){float heightSample=texture(uHeightTexture,uv).r;sampleUv+=vec2(v.x,-v.z)*(heightSample-0.5)*0.045;}
+ vec3 n=mappedNormal(normalize(vNormal),sampleUv);
+ float sampledRough=uHasRough==1?texture(uRoughTexture,sampleUv).r:uRoughness;
  float rough=clamp(sampledRough,ground?0.52:0.055,1.0);
  float metal=ground?0.0:clamp(uMetallic,0.0,1.0);
- float ao=uHasAo==1?texture(uAoTexture,uv).r:1.0;
+ float ao=uHasAo==1?texture(uAoTexture,sampleUv).r:1.0;
  float nl=max(dot(n,l),0.0),nv=max(dot(n,v),0.001),nh=max(dot(n,h),0.0),vh=max(dot(v,h),0.0);
  float a=rough*rough,a2=a*a,d=nh*nh*(a2-1.0)+1.0;
  float D=a2/max(3.14159265*d*d,0.0001);
@@ -140,7 +142,7 @@ Mat4 OpenGLES3Renderer::ViewProjection()const{
 void OpenGLES3Renderer::Initialize(){
  program_=LinkProgram(meshVertex,meshFragment);lineProgram_=LinkProgram(lineVertex,lineFragment);
  if(!program_||!lineProgram_)return;
- normalTexture_=glGetUniformLocation(program_,"uNormalTexture");roughTexture_=glGetUniformLocation(program_,"uRoughTexture");aoTexture_=glGetUniformLocation(program_,"uAoTexture");hasNormal_=glGetUniformLocation(program_,"uHasNormal");hasRough_=glGetUniformLocation(program_,"uHasRough");hasAo_=glGetUniformLocation(program_,"uHasAo");tiling_=glGetUniformLocation(program_,"uTiling");mvp_=glGetUniformLocation(program_,"uMvp");model_=glGetUniformLocation(program_,"uModel");baseColor_=glGetUniformLocation(program_,"uBaseColor");baseTexture_=glGetUniformLocation(program_,"uBaseTexture");hasTexture_=glGetUniformLocation(program_,"uHasTexture");metallic_=glGetUniformLocation(program_,"uMetallic");roughness_=glGetUniformLocation(program_,"uRoughness");selected_=glGetUniformLocation(program_,"uSelected");glUniform1i(baseTexture_,0);glUniform1i(normalTexture_,1);glUniform1i(roughTexture_,2);glUniform1i(aoTexture_,3);glUniform1f(tiling_,1.0f);glUniform4f(baseColor_,.16f,.48f,.68f,1);glUniform1i(hasTexture_,0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,0.88f);glUniform1i(selected_,0);glUniform1i(glGetUniformLocation(program_,"uIsGround"),0);
+ normalTexture_=glGetUniformLocation(program_,"uNormalTexture");roughTexture_=glGetUniformLocation(program_,"uRoughTexture");aoTexture_=glGetUniformLocation(program_,"uAoTexture");heightTexture_=glGetUniformLocation(program_,"uHeightTexture");hasHeight_=glGetUniformLocation(program_,"uHasHeight");hasNormal_=glGetUniformLocation(program_,"uHasNormal");hasRough_=glGetUniformLocation(program_,"uHasRough");hasAo_=glGetUniformLocation(program_,"uHasAo");tiling_=glGetUniformLocation(program_,"uTiling");mvp_=glGetUniformLocation(program_,"uMvp");model_=glGetUniformLocation(program_,"uModel");baseColor_=glGetUniformLocation(program_,"uBaseColor");baseTexture_=glGetUniformLocation(program_,"uBaseTexture");hasTexture_=glGetUniformLocation(program_,"uHasTexture");metallic_=glGetUniformLocation(program_,"uMetallic");roughness_=glGetUniformLocation(program_,"uRoughness");selected_=glGetUniformLocation(program_,"uSelected");glUniform1i(baseTexture_,0);glUniform1i(normalTexture_,1);glUniform1i(roughTexture_,2);glUniform1i(aoTexture_,3);glUniform1i(heightTexture_,4);glUniform1f(tiling_,1.0f);glUniform4f(baseColor_,.16f,.48f,.68f,1);glUniform1i(hasTexture_,0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,0.88f);glUniform1i(selected_,0);glUniform1i(glGetUniformLocation(program_,"uIsGround"),0);
  lineMvp_=glGetUniformLocation(lineProgram_,"uMvp");lightDirection_=glGetUniformLocation(program_,"uLightDirection");lightColor_=glGetUniformLocation(program_,"uLightColor");lightIntensity_=glGetUniformLocation(program_,"uLightIntensity");ambientColor_=glGetUniformLocation(program_,"uAmbientColor");ambientIntensity_=glGetUniformLocation(program_,"uAmbientIntensity");
  const std::vector<float> vertices=BuildCubeVertices();
  glGenVertexArrays(1,&vao_);glGenBuffers(1,&vbo_);
@@ -338,14 +340,14 @@ void OpenGLES3Renderer::RenderFrame(){
   glUniform1i(hasTexture_,floorMaterial&&floorMaterial->albedo?1:0);
   glUniform1i(hasNormal_,floorMaterial&&floorMaterial->normal?1:0);
   glUniform1i(hasRough_,floorMaterial&&floorMaterial->roughness?1:0);
-  glUniform1i(hasAo_,floorMaterial&&floorMaterial->ao?1:0);
+  glUniform1i(hasAo_,floorMaterial&&floorMaterial->ao?1:0);glUniform1i(hasHeight_,floorMaterial&&floorMaterial->height?1:0);
   glUniform1f(tiling_,floorMaterial?floorMaterial->tiling:1.0f);
   glUniform1f(metallic_,0.0f);glUniform1f(roughness_,0.92f);
   glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);
   glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->albedo:0);
   glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->normal:0);
   glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->roughness:0);
-  glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->ao:0);
+  glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->ao:0);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,floorMaterial?floorMaterial->height:0);
   glDrawElements(GL_TRIANGLES,terrainIndexCount_,GL_UNSIGNED_INT,nullptr);
   glBindVertexArray(vao_);
   glUniform1i(glGetUniformLocation(program_,"uIsGround"),0);
@@ -354,7 +356,7 @@ void OpenGLES3Renderer::RenderFrame(){
   if(!e.visible||e.kind==EntityKind::Light||e.kind==EntityKind::Camera)continue;
   const Mat4 model=Mat4::Translation(e.transform.position)*Mat4::RotationZ(e.transform.rotation.z)*Mat4::RotationY(e.transform.rotation.y)*Mat4::RotationX(e.transform.rotation.x)*Mat4::Scale(e.transform.scale);
   const Mat4 mvp=vp*model;glUniformMatrix4fv(mvp_,1,GL_FALSE,mvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,model.m);
-  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=e.id==worldGroundEntity_;if(isWorldGround)continue;const bool hasImportedModel=std::any_of(imported_.begin(),imported_.end(),[&](const auto& imported){return imported->entityId==e.id;});if(hasImportedModel)continue;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);if(isWorldGround)glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);else glUniform4f(baseColor_,.16f,.48f,.68f,1.0f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glDrawArrays(GL_TRIANGLES,0,36);
+  glUniform1i(selected_,e.id==engine_->Selected()?1:0);const Vec3 absScale{std::fabs(e.transform.scale.x),std::fabs(e.transform.scale.y),std::fabs(e.transform.scale.z)};const float horizontalExtent=std::max(absScale.x,absScale.z);const bool isWorldGround=e.id==worldGroundEntity_;if(isWorldGround)continue;const bool hasImportedModel=std::any_of(imported_.begin(),imported_.end(),[&](const auto& imported){return imported->entityId==e.id;});if(hasImportedModel)continue;glUniform1i(glGetUniformLocation(program_,"uIsGround"),isWorldGround?1:0);glUniform1f(metallic_,0.0f);glUniform1f(roughness_,isWorldGround?0.92f:0.72f);if(isWorldGround)glUniform4f(baseColor_,0.396f,0.482f,0.514f,1.0f);else glUniform4f(baseColor_,.16f,.48f,.68f,1.0f);auto it=pbr_.find(e.id);const PbrSet* pm=it==pbr_.end()?nullptr:&it->second;glUniform1i(hasTexture_,pm&&pm->albedo);glUniform1i(hasNormal_,pm&&pm->normal);glUniform1i(hasRough_,pm&&pm->roughness);glUniform1i(hasAo_,pm&&pm->ao);glUniform1i(hasHeight_,pm&&pm->height);glUniform1f(tiling_,pm?pm->tiling:1.0f);glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,pm?pm->albedo:0);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,pm?pm->normal:0);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,pm?pm->roughness:0);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,pm?pm->ao:0);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,pm?pm->height:0);glDrawArrays(GL_TRIANGLES,0,36);
  }
  glBindVertexArray(0);
  for(const auto& model:imported_){const Entity* owner=scene_->Find(model->entityId);if(!owner||!owner->visible)continue;const Mat4 transform=Mat4::Translation(owner->transform.position)*Mat4::RotationZ(owner->transform.rotation.z)*Mat4::RotationY(owner->transform.rotation.y)*Mat4::RotationX(owner->transform.rotation.x)*Mat4::Scale(owner->transform.scale);const Mat4 modelMvp=vp*transform;for(const auto& primitive:model->primitives){glUseProgram(program_);glBindVertexArray(primitive.vao);glUniformMatrix4fv(mvp_,1,GL_FALSE,modelMvp.m);glUniformMatrix4fv(model_,1,GL_FALSE,transform.m);
@@ -363,11 +365,11 @@ void OpenGLES3Renderer::RenderFrame(){
   glUniform4fv(baseColor_,1,mat.baseColor);glUniform1f(metallic_,mat.metallic);glUniform1f(roughness_,mat.roughness);
   glUniform1f(tiling_,overridePbr?overridePbr->tiling:1.0f);
   glUniform1i(hasTexture_,overridePbr&&overridePbr->albedo?1:(mat.baseColorTexture>=0?1:0));
-  glUniform1i(hasNormal_,overridePbr&&overridePbr->normal?1:0);glUniform1i(hasRough_,overridePbr&&overridePbr->roughness?1:0);glUniform1i(hasAo_,overridePbr&&overridePbr->ao?1:0);
+  glUniform1i(hasNormal_,overridePbr&&overridePbr->normal?1:0);glUniform1i(hasRough_,overridePbr&&overridePbr->roughness?1:0);glUniform1i(hasAo_,overridePbr&&overridePbr->ao?1:0);glUniform1i(hasHeight_,overridePbr&&overridePbr->height?1:0);
   glActiveTexture(GL_TEXTURE0);if(overridePbr&&overridePbr->albedo)glBindTexture(GL_TEXTURE_2D,overridePbr->albedo);else model->assets.BindBaseColor(mat,0);
   glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,overridePbr?overridePbr->normal:0);
   glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,overridePbr?overridePbr->roughness:0);
-  glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,overridePbr?overridePbr->ao:0);
+  glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,overridePbr?overridePbr->ao:0);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,overridePbr?overridePbr->height:0);
   glUniform1i(selected_,owner->id==engine_->Selected()?1:0);glDrawElements(GL_TRIANGLES,primitive.indexCount,GL_UNSIGNED_INT,nullptr);
   }
  }
@@ -426,7 +428,7 @@ bool OpenGLES3Renderer::SculptTerrain(float screenX,float screenY,float strength
  if(!scene_||!std::isfinite(strength))return false;
  return SculptAtScreen(screenX,screenY,strength);
 }
-bool OpenGLES3Renderer::SetMaterialTextures(EntityId id,const std::string& a,const std::string& n,const std::string& r,const std::string& ao,std::string& error){if(!scene_||!scene_->Find(id)){error="العنصر المحدد غير موجود";return false;}auto load=[](const std::string& path)->GLuint{if(path.empty())return 0;std::ifstream f(path,std::ios::binary);if(!f)return 0;f.seekg(0,std::ios::end);auto z=f.tellg();if(z<=0||z>static_cast<std::streamoff>(256*1024*1024))return 0;std::vector<unsigned char>b(static_cast<size_t>(z));f.seekg(0);if(!f.read(reinterpret_cast<char*>(b.data()),z))return 0;int w=0,h=0,c=0;stbi_uc*p=stbi_load_from_memory(b.data(),(int)b.size(),&w,&h,&c,4);if(!p||w<=0||h<=0){if(p)stbi_image_free(p);return 0;}GLuint t=0;glGenTextures(1,&t);glBindTexture(GL_TEXTURE_2D,t);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,p);glGenerateMipmap(GL_TEXTURE_2D);stbi_image_free(p);return t;};PbrSet q;q.albedo=load(a);q.normal=load(n);q.roughness=load(r);q.ao=load(ao);if((!a.empty()&&!q.albedo)||(!n.empty()&&!q.normal)||(!r.empty()&&!q.roughness)||(!ao.empty()&&!q.ao)){for(GLuint t:{q.albedo,q.normal,q.roughness,q.ao})if(t)glDeleteTextures(1,&t);error="تعذر قراءة الخرائط؛ استخدم PNG أو JPG";return false;}auto old=pbr_.find(id);if(old!=pbr_.end()){q.tiling=old->second.tiling;for(GLuint t:{old->second.albedo,old->second.normal,old->second.roughness,old->second.ao})if(t)glDeleteTextures(1,&t);}pbr_[id]=q;error.clear();return true;}
+bool OpenGLES3Renderer::SetMaterialTextures(EntityId id,const std::string& a,const std::string& n,const std::string& r,const std::string& ao,const std::string& height,std::string& error){if(!scene_||!scene_->Find(id)){error="العنصر المحدد غير موجود";return false;}auto load=[](const std::string& path)->GLuint{if(path.empty())return 0;std::ifstream f(path,std::ios::binary);if(!f)return 0;f.seekg(0,std::ios::end);auto z=f.tellg();if(z<=0||z>static_cast<std::streamoff>(256*1024*1024))return 0;std::vector<unsigned char>b(static_cast<size_t>(z));f.seekg(0);if(!f.read(reinterpret_cast<char*>(b.data()),z))return 0;int w=0,h=0,c=0;stbi_uc*p=stbi_load_from_memory(b.data(),(int)b.size(),&w,&h,&c,4);if(!p||w<=0||h<=0){if(p)stbi_image_free(p);return 0;}GLuint t=0;glGenTextures(1,&t);glBindTexture(GL_TEXTURE_2D,t);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,p);glGenerateMipmap(GL_TEXTURE_2D);stbi_image_free(p);return t;};PbrSet q;q.albedo=load(a);q.normal=load(n);q.roughness=load(r);q.ao=load(ao);q.height=load(height);if((!a.empty()&&!q.albedo)||(!n.empty()&&!q.normal)||(!r.empty()&&!q.roughness)||(!ao.empty()&&!q.ao)||(!height.empty()&&!q.height)){for(GLuint t:{q.albedo,q.normal,q.roughness,q.ao,q.height})if(t)glDeleteTextures(1,&t);error="تعذر قراءة الخرائط؛ استخدم PNG أو JPG";return false;}auto old=pbr_.find(id);if(old!=pbr_.end()){q.tiling=old->second.tiling;for(GLuint t:{old->second.albedo,old->second.normal,old->second.roughness,old->second.ao,old->second.height})if(t)glDeleteTextures(1,&t);}pbr_[id]=q;error.clear();return true;}
 void OpenGLES3Renderer::SetMaterialTiling(EntityId id,float v){if(std::isfinite(v))pbr_[id].tiling=std::clamp(v,.1f,64.0f);}
 void OpenGLES3Renderer::SetAtmosphere(Vec3 sky,float density){if(std::isfinite(sky.x)&&std::isfinite(sky.y)&&std::isfinite(sky.z))skyColor_={std::clamp(sky.x,0.0f,1.0f),std::clamp(sky.y,0.0f,1.0f),std::clamp(sky.z,0.0f,1.0f)};if(std::isfinite(density))fogDensity_=std::clamp(density,0.0f,0.12f);}
 bool OpenGLES3Renderer::ImportModel(const std::string& path,EntityId entityId,bool autoScale,std::string& error){
@@ -473,7 +475,7 @@ bool OpenGLES3Renderer::ImportModel(const std::string& path,EntityId entityId,bo
  imported_.push_back(std::move(gpu));error.clear();return true;
 }
 void OpenGLES3Renderer::Shutdown(){
- for(auto& e:pbr_)for(GLuint t:{e.second.albedo,e.second.normal,e.second.roughness,e.second.ao})if(t)glDeleteTextures(1,&t);pbr_.clear();for(auto& m:imported_)for(auto& p:m->primitives){if(p.ebo)glDeleteBuffers(1,&p.ebo);if(p.vbo)glDeleteBuffers(1,&p.vbo);if(p.vao)glDeleteVertexArrays(1,&p.vao);}imported_.clear();if(vbo_)glDeleteBuffers(1,&vbo_);if(vao_)glDeleteVertexArrays(1,&vao_);
+ for(auto& e:pbr_)for(GLuint t:{e.second.albedo,e.second.normal,e.second.roughness,e.second.ao,e.second.height})if(t)glDeleteTextures(1,&t);pbr_.clear();for(auto& m:imported_)for(auto& p:m->primitives){if(p.ebo)glDeleteBuffers(1,&p.ebo);if(p.vbo)glDeleteBuffers(1,&p.vbo);if(p.vao)glDeleteVertexArrays(1,&p.vao);}imported_.clear();if(vbo_)glDeleteBuffers(1,&vbo_);if(vao_)glDeleteVertexArrays(1,&vao_);
  if(sphereVbo_)glDeleteBuffers(1,&sphereVbo_);if(sphereVao_)glDeleteVertexArrays(1,&sphereVao_);
  if(program_)glDeleteProgram(program_);if(lineProgram_)glDeleteProgram(lineProgram_);
  vbo_=vao_=sphereVbo_=sphereVao_=program_=lineProgram_=0;sphereVertexCount_=0;
