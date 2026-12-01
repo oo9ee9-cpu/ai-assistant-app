@@ -71,6 +71,19 @@ int main(){
  assert(sphereBody->transform.position.y>=0.95f);
  sphereScene.Stop();
 
+ // Terrain heightfields can be restored and placement snaps to sampled ground plus half-height.
+ Engine terrainRestore;
+ std::vector<float> restored(65*65,0.75f);
+ assert(terrainRestore.GetScene().Terrain().SetHeights(restored));
+ float sampled=0;assert(terrainRestore.GetScene().Terrain().SampleHeight(0,0,sampled));
+ assert(std::fabs(sampled-.75f)<1e-5f);
+ const auto snapped=terrainRestore.GetScene().Add(EntityKind::Cube,{.63f,0,-.62f});
+ terrainRestore.Select(snapped);terrainRestore.SetScale(snapped,{1,.5f,1});
+ assert(terrainRestore.SnapSelectedToTerrain(.5f));
+ const auto* snappedEntity=terrainRestore.GetScene().Find(snapped);
+ assert(std::fabs(snappedEntity->transform.position.x-.5f)<1e-5f);
+ assert(std::fabs(snappedEntity->transform.position.z+.5f)<1e-5f);
+ assert(std::fabs(snappedEntity->transform.position.y-1.25f)<1e-5f);
  // Scene-owned directional lighting is available to the renderer and starts with safe defaults.
  Engine lighting;
  const DirectionalLight& light=lighting.GetScene().Directional();
