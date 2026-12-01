@@ -32,6 +32,7 @@ class MainActivity:Activity(){
  private external fun nativeSetPbrTextures(id:Int,albedo:String,normal:String,roughness:String,ao:String,height:String):String
  private external fun nativeSetPbrTiling(id:Int,value:Float)
  private external fun nativeSetAtmosphere(r:Float,g:Float,b:Float,fog:Float,intensity:Float)
+ private external fun nativeSetParticleEffect(effect:Int)
  private external fun nativeSetTerrainBrush(x:Float,y:Float,radius:Float,raise:Boolean)
  private external fun nativeSculptTerrain(x:Float,y:Float,strength:Float):Boolean
  private external fun nativeResetScene()
@@ -648,6 +649,11 @@ class MainActivity:Activity(){
   box.addView(previews)
   box.addView(action("＋ رفع / استبدال خرائط الخامة من الهاتف"){pickPbrTexture()})
   box.addView(section("أدوات التضاريس"))
+  box.addView(section("مؤثرات الجسيمات • GLES 3.0"))
+  box.addView(action("إيقاف المؤثرات"){glView.queueEvent{nativeSetParticleEffect(0)};toast("تم إيقاف الجسيمات")})
+  box.addView(action("غبار"){glView.queueEvent{nativeSetParticleEffect(1)};toast("تم تفعيل تأثير الغبار")})
+  box.addView(action("شرر"){glView.queueEvent{nativeSetParticleEffect(2)};toast("تم تفعيل تأثير الشرر")})
+  box.addView(action("مطر"){glView.queueEvent{nativeSetParticleEffect(3)};toast("تم تفعيل تأثير المطر")})
   box.addView(action("⛰ تشغيل فرشاة التضاريس"){terrainEdit=true;brushRaise=true;toast("اسحب على الأرض لرفعها");glView.requestRender()})
   box.addView(action("رفع الأرض"){terrainEdit=true;brushRaise=true;glView.requestRender();toast("وضع رفع الأرض مفعّل")})
   box.addView(action("عمل حفرة"){terrainEdit=true;brushRaise=false;glView.requestRender();toast("وضع الحفر مفعّل")})
