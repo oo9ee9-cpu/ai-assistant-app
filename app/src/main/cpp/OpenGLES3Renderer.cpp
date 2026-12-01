@@ -91,7 +91,7 @@ void main(){
  if(uSelected==1)color=mix(color,vec3(0.18,0.72,1.0),0.12);
  outColor=vec4(color,base.a);
 }
-)"
+)";
 const char* lineVertex=R"(#version 300 es
 layout(location=0) in vec3 aPosition;layout(location=1) in vec3 aColor;
 uniform mat4 uMvp;out vec3 vColor;void main(){gl_Position=uMvp*vec4(aPosition,1.0);vColor=aColor;})";
