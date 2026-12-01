@@ -29,7 +29,7 @@ void main(){vec4 world=uModel*vec4(aPosition,1.0);gl_Position=uMvp*vec4(aPositio
 const char* meshFragment=R"(#version 300 es
 precision highp float;in vec3 vNormal;in vec2 vUv;in vec3 vWorldPosition;out vec4 outColor;
 uniform vec4 uBaseColor;uniform sampler2D uBaseTexture,uNormalTexture,uRoughTexture,uAoTexture;
-uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;uniform vec3 uCameraPosition;uniform vec3 uLightDirection;uniform vec3 uLightColor;uniform float uLightIntensity;uniform vec3 uAmbientColor;uniform float uAmbientIntensity;
+uniform int uHasTexture,uHasNormal,uHasRough,uHasAo;uniform float uMetallic,uRoughness,uTiling;uniform int uSelected;uniform int uIsGround;uniform vec3 uFogColor;uniform float uFogDensity;uniform vec3 uCameraPosition;uniform vec3 uLightDirection;uniform vec3 uLightColor;uniform float uLightIntensity;uniform vec3 uAmbientColor;uniform float uAmbientIntensity;
 vec3 mappedNormal(vec3 n,vec2 uv){if(uHasNormal==0)return normalize(n);vec3 m=texture(uNormalTexture,uv).xyz*2.0-1.0;vec3 dp1=dFdx(vNormal),dp2=dFdy(vNormal);vec2 du1=dFdx(uv),du2=dFdy(uv);vec3 t=cross(dp2,n)*du1.x+cross(n,dp1)*du2.x;vec3 b=cross(dp2,n)*du1.y+cross(n,dp1)*du2.y;float q=max(max(dot(t,t),dot(b,b)),1e-8);return normalize(mat3(t,b,n)*m*inversesqrt(q));}
 void main(){
  vec2 uv=(uIsGround==1)?(vWorldPosition.xz/28.0)*uTiling:vUv*uTiling;
@@ -63,7 +63,7 @@ void main(){
  vec3 direct=kd*base.rgb*uLightColor*nl*uLightIntensity*(ground?(.86):(.653));
  vec3 color=ambient+direct+spec*nl;
  color=color/(color+vec3(1.0));
- // Distance fog intentionally disabled for this diagnostic build.
+ float fogDistance=length(uCameraPosition-vWorldPosition);float fogFactor=1.0-exp(-uFogDensity*uFogDensity*fogDistance*fogDistance);color=mix(color,uFogColor,clamp(fogFactor,0.0,0.92));
  color=pow(max(color,vec3(0.0)),vec3(1.0/2.2));
  if(uSelected==1)color=mix(color,vec3(.18,.72,1.0),.12);
  outColor=vec4(color,base.a);
@@ -268,10 +268,10 @@ void OpenGLES3Renderer::DrawLines(const Mat4&vp){
  glBindVertexArray(0);glDeleteBuffers(1,&vb);glDeleteVertexArrays(1,&va);
 }
 void OpenGLES3Renderer::RenderFrame(){
- glClearColor(.34f,.52f,.68f,1.0f);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ glClearColor(skyColor_.x,skyColor_.y,skyColor_.z,1.0f);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  if(!scene_||!engine_||!program_)return;
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);glFrontFace(GL_CCW);
- const Mat4 vp=ViewProjection();glUseProgram(program_);const DirectionalLight& light=scene_->Directional();const Vec3 lightDirection=light.directionToLight.Normalized();glUniform3f(lightDirection_,lightDirection.x,lightDirection.y,lightDirection.z);glUniform3f(lightColor_,std::clamp(light.color.x,0.0f,4.0f),std::clamp(light.color.y,0.0f,4.0f),std::clamp(light.color.z,0.0f,4.0f));glUniform1f(lightIntensity_,std::clamp(light.intensity,0.0f,4.0f));glUniform3f(ambientColor_,std::clamp(light.ambientColor.x,0.0f,2.0f),std::clamp(light.ambientColor.y,0.0f,2.0f),std::clamp(light.ambientColor.z,0.0f,2.0f));glUniform1f(ambientIntensity_,std::clamp(light.ambientIntensity,0.0f,1.5f));const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);glBindVertexArray(vao_);
+ const Mat4 vp=ViewProjection();glUseProgram(program_);const DirectionalLight& light=scene_->Directional();const Vec3 lightDirection=light.directionToLight.Normalized();glUniform3f(lightDirection_,lightDirection.x,lightDirection.y,lightDirection.z);glUniform3f(lightColor_,std::clamp(light.color.x,0.0f,4.0f),std::clamp(light.color.y,0.0f,4.0f),std::clamp(light.color.z,0.0f,4.0f));glUniform1f(lightIntensity_,std::clamp(light.intensity,0.0f,4.0f));glUniform3f(ambientColor_,std::clamp(light.ambientColor.x,0.0f,2.0f),std::clamp(light.ambientColor.y,0.0f,2.0f),std::clamp(light.ambientColor.z,0.0f,2.0f));glUniform1f(ambientIntensity_,std::clamp(light.ambientIntensity,0.0f,1.5f));const GLint cameraLoc=glGetUniformLocation(program_,"uCameraPosition");const Vec3 camera=engine_->CameraPosition();glUniform3f(cameraLoc,camera.x,camera.y,camera.z);const GLint fogColorLoc=glGetUniformLocation(program_,"uFogColor"),fogDensityLoc=glGetUniformLocation(program_,"uFogDensity");glUniform3f(fogColorLoc,skyColor_.x,skyColor_.y,skyColor_.z);glUniform1f(fogDensityLoc,fogDensity_);glBindVertexArray(vao_);
  // Upload the full-resolution heightfield only when its CPU revision changes.
  const TerrainHeightfield& terrain=scene_->Terrain();
  const Entity* floorEntity=worldGroundEntity_?scene_->Find(worldGroundEntity_):nullptr;
@@ -405,6 +405,7 @@ bool OpenGLES3Renderer::SculptTerrain(float screenX,float screenY,float strength
 }
 bool OpenGLES3Renderer::SetMaterialTextures(EntityId id,const std::string& a,const std::string& n,const std::string& r,const std::string& ao,std::string& error){if(!scene_||!scene_->Find(id)){error="العنصر المحدد غير موجود";return false;}auto load=[](const std::string& path)->GLuint{if(path.empty())return 0;std::ifstream f(path,std::ios::binary);if(!f)return 0;f.seekg(0,std::ios::end);auto z=f.tellg();if(z<=0||z>static_cast<std::streamoff>(256*1024*1024))return 0;std::vector<unsigned char>b(static_cast<size_t>(z));f.seekg(0);if(!f.read(reinterpret_cast<char*>(b.data()),z))return 0;int w=0,h=0,c=0;stbi_uc*p=stbi_load_from_memory(b.data(),(int)b.size(),&w,&h,&c,4);if(!p||w<=0||h<=0){if(p)stbi_image_free(p);return 0;}GLuint t=0;glGenTextures(1,&t);glBindTexture(GL_TEXTURE_2D,t);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,p);glGenerateMipmap(GL_TEXTURE_2D);stbi_image_free(p);return t;};PbrSet q;q.albedo=load(a);q.normal=load(n);q.roughness=load(r);q.ao=load(ao);if((!a.empty()&&!q.albedo)||(!n.empty()&&!q.normal)||(!r.empty()&&!q.roughness)||(!ao.empty()&&!q.ao)){for(GLuint t:{q.albedo,q.normal,q.roughness,q.ao})if(t)glDeleteTextures(1,&t);error="تعذر قراءة الخرائط؛ استخدم PNG أو JPG";return false;}auto old=pbr_.find(id);if(old!=pbr_.end()){q.tiling=old->second.tiling;for(GLuint t:{old->second.albedo,old->second.normal,old->second.roughness,old->second.ao})if(t)glDeleteTextures(1,&t);}pbr_[id]=q;error.clear();return true;}
 void OpenGLES3Renderer::SetMaterialTiling(EntityId id,float v){if(std::isfinite(v))pbr_[id].tiling=std::clamp(v,.1f,64.0f);}
+void OpenGLES3Renderer::SetAtmosphere(Vec3 sky,float density){if(std::isfinite(sky.x)&&std::isfinite(sky.y)&&std::isfinite(sky.z))skyColor_={std::clamp(sky.x,0.0f,1.0f),std::clamp(sky.y,0.0f,1.0f),std::clamp(sky.z,0.0f,1.0f)};if(std::isfinite(density))fogDensity_=std::clamp(density,0.0f,0.12f);}
 bool OpenGLES3Renderer::ImportModel(const std::string& path,EntityId entityId,bool autoScale,std::string& error){
  ImportResult parsed=GltfImporter::Load(path);if(!parsed){error=parsed.error;return false;}
  if(autoScale&&engine_){
