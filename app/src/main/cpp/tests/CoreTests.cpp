@@ -84,6 +84,12 @@ int main(){
  assert(std::fabs(snappedEntity->transform.position.x-.5f)<1e-5f);
  assert(std::fabs(snappedEntity->transform.position.z+.5f)<1e-5f);
  assert(std::fabs(snappedEntity->transform.position.y-1.25f)<1e-5f);
+ // Terrain smoothing reduces a local height discontinuity without changing the whole field.
+ Engine terrainSmooth;std::vector<float> rough(65*65,0.0f);rough[32*65+32]=2.0f;
+ assert(terrainSmooth.GetScene().Terrain().SetHeights(rough));
+ assert(terrainSmooth.GetScene().Terrain().Smooth(0.0f,0.0f,2.0f,1.0f));
+ assert(terrainSmooth.GetScene().Terrain().Heights()[32*65+32]<2.0f);
+ assert(terrainSmooth.GetScene().Terrain().Heights()[0]==0.0f);
  // Scene-owned directional lighting is available to the renderer and starts with safe defaults.
  Engine lighting;
  const DirectionalLight& light=lighting.GetScene().Directional();
