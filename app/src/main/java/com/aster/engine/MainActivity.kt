@@ -51,6 +51,8 @@ class MainActivity:Activity(){
  private external fun nativeDragGizmoAxis(axis:Int,dx:Float,dy:Float)
  private external fun nativeSetPosition(id:Int,x:Float,y:Float,z:Float)
  private external fun nativeSnapSelectedToTerrain(gridSize:Float):Boolean
+ private external fun nativeGetTerrainHeights():FloatArray
+ private external fun nativeSetTerrainHeights(values:FloatArray):Boolean
  private external fun nativeSetEntityScript(id:Int,script:String)
  private external fun nativeSetScale(id:Int,x:Float,y:Float,z:Float)
  private external fun nativeSetRotation(id:Int,x:Float,y:Float,z:Float)
@@ -120,7 +122,7 @@ class MainActivity:Activity(){
   val data=ProjectStore.read(this,projectId);projectName=data.optString("name","Untitled Project");projectTemplate=data.optString("template","3D Starter")
   val environment=data.optJSONObject("environment")?:JSONObject();skyR=environment.optDouble("skyR",.34).toFloat();skyG=environment.optDouble("skyG",.52).toFloat();skyB=environment.optDouble("skyB",.68).toFloat();fogDensity=environment.optDouble("fogDensity",.012).toFloat();lightIntensity=environment.optDouble("lightIntensity",1.15).toFloat()
   modelPaths.clear();val saved=data.optJSONArray("assets")?:JSONArray();for(i in 0 until saved.length())modelPaths.add(saved.optString(i));modelByEntity.clear();scriptsByEntity.clear();componentsByEntity.clear();materialsByEntity.clear()
-  nativeResetScene();names.clear();ids.clear();names.add("Camera");names.add("Directional Light");nextId=1
+  nativeResetScene();data.optJSONArray("terrainHeights")?.let{savedHeights->if(savedHeights.length()==65*65){val values=FloatArray(savedHeights.length()){i->savedHeights.optDouble(i,0.0).toFloat()};nativeSetTerrainHeights(values)}};names.clear();ids.clear();names.add("Camera");names.add("Directional Light");nextId=1
   val entities=data.optJSONArray("entities")?:JSONArray()
   for(i in 0 until entities.length()){
    val e=entities.getJSONObject(i);val n=e.optString("name","Object_${nextId}")
@@ -145,7 +147,7 @@ class MainActivity:Activity(){
    val se=ProjectStore.entity(name,kind,v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9]>.5f,v[10],v[11],v[12],v[13]>.5f,v[14],v[15],v[16]);se.put("assetPath",modelByEntity[name]?:"").put("script",scriptsByEntity[name]?:"").put("components",componentsByEntity[name]?:JSONObject().put("Transform",true).put("Physics",true)).put("material",materialsByEntity[name]?:JSONObject().put("baseColor","#50BFD8").put("metallic",0.0).put("roughness",.72));array.put(se)
   }
   ProjectStore.save(this,projectId,projectName,projectTemplate,array)
-  val data=ProjectStore.read(this,projectId);val assets=JSONArray();modelPaths.forEach{assets.put(it)};data.put("assets",assets).put("playSettings",JSONObject().put("cameraMode","thirdPerson").put("followPlayer",true).put("touchOrbit",true).put("fogEnabled",true)).put("environment",JSONObject().put("skyR",skyR).put("skyG",skyG).put("skyB",skyB).put("fogDensity",fogDensity).put("lightIntensity",lightIntensity));ProjectStore.writeRaw(this,projectId,data)
+  val data=ProjectStore.read(this,projectId);val assets=JSONArray();modelPaths.forEach{assets.put(it)};val terrain=nativeGetTerrainHeights();val terrainJson=JSONArray();terrain.forEach{terrainJson.put(it.toDouble())};data.put("terrainHeights",terrainJson).put("assets",assets).put("playSettings",JSONObject().put("cameraMode","thirdPerson").put("followPlayer",true).put("touchOrbit",true).put("fogEnabled",true)).put("environment",JSONObject().put("skyR",skyR).put("skyG",skyG).put("skyB",skyB).put("fogDensity",fogDensity).put("lightIntensity",lightIntensity));ProjectStore.writeRaw(this,projectId,data)
  }
  private fun buildEditor(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg);setPadding(dp(5),dp(3),dp(5),dp(3))}
