@@ -47,6 +47,25 @@ bool TerrainHeightfield::Sculpt(float worldX,float worldZ,float radius,float str
  }
  if(changed){RebuildNormals();++revision_;}return changed;
 }
+bool TerrainHeightfield::Smooth(float worldX,float worldZ,float radius,float strength){
+ if(!std::isfinite(worldX)||!std::isfinite(worldZ)||!std::isfinite(radius)||!std::isfinite(strength)||radius<=0.0f||strength<=0.0f)return false;
+ const auto original=heights_;const float sx=width_/(columns_-1),sz=depth_/(rows_-1);
+ const int x0=std::max(0,static_cast<int>(std::floor(((worldX-radius)/width_+0.5f)*(columns_-1)))),x1=std::min(static_cast<int>(columns_)-1,static_cast<int>(std::ceil(((worldX+radius)/width_+0.5f)*(columns_-1))));
+ const int z0=std::max(0,static_cast<int>(std::floor(((worldZ-radius)/depth_+0.5f)*(rows_-1)))),z1=std::min(static_cast<int>(rows_)-1,static_cast<int>(std::ceil(((worldZ+radius)/depth_+0.5f)*(rows_-1))));
+ const float blend=std::clamp(strength,0.0f,1.0f);bool changed=false;
+ for(int z=z0;z<=z1;++z)for(int x=x0;x<=x1;++x){
+  const float px=-width_*0.5f+x*sx,pz=-depth_*0.5f+z*sz,dist=std::sqrt((px-worldX)*(px-worldX)+(pz-worldZ)*(pz-worldZ));
+  if(dist>radius)continue;
+  float sum=0.0f;int count=0;
+  for(int dz=-1;dz<=1;++dz)for(int dx=-1;dx<=1;++dx){const int nx=x+dx,nz=z+dz;if(nx<0||nz<0||nx>=static_cast<int>(columns_)||nz>=static_cast<int>(rows_))continue;sum+=original[Index(static_cast<std::uint32_t>(nx),static_cast<std::uint32_t>(nz))];++count;}
+  if(count==0)continue;
+  const float t=dist/radius,falloff=1.0f-t*t*(3.0f-2.0f*t);
+  const auto index=Index(static_cast<std::uint32_t>(x),static_cast<std::uint32_t>(z));
+  const float next=original[index]+(sum/static_cast<float>(count)-original[index])*blend*falloff;
+  if(std::fabs(next-heights_[index])>1.0e-6f){heights_[index]=next;changed=true;}
+ }
+ if(changed){RebuildNormals();++revision_;}return changed;
+}
 void TerrainHeightfield::RebuildNormals(){
  const float sx=width_/(columns_-1),sz=depth_/(rows_-1);
  for(std::uint32_t z=0;z<rows_;++z)for(std::uint32_t x=0;x<columns_;++x){
