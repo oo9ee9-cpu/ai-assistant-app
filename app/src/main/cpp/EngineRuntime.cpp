@@ -234,6 +234,17 @@ void Engine::PlayMove(float forward,float strafe,float dt){
 void Engine::PlayLook(float dx,float dy){if(running_){Orbit(dx,dy);if(thirdPerson_)cameraPitch_=std::clamp(cameraPitch_,0.08f,0.72f);}}
 void Engine::SetThirdPerson(EntityId id,bool enabled){thirdPerson_=enabled&&id!=0&&scene_.Find(id)!=nullptr;thirdPersonTarget_=thirdPerson_?id:0;if(thirdPerson_){const auto*p=scene_.Find(id);cameraTarget_=p->transform.position+Vec3{0,1.25f,0};cameraDistance_=5.2f;cameraPitch_=0.28f;}}
 void Engine::SetPosition(EntityId id,Vec3 p){if(auto*e=scene_.Find(id))e->transform.position=p;}
+bool Engine::SnapSelectedToTerrain(float gridSize){
+ auto* e=scene_.Find(selected_);if(!e||!std::isfinite(gridSize)||gridSize<0.0f)return false;
+ auto snap=[gridSize](float v){return gridSize>0.0001f?std::round(v/gridSize)*gridSize:v;};
+ e->transform.position.x=snap(e->transform.position.x);
+ e->transform.position.z=snap(e->transform.position.z);
+ float ground=0.0f;if(scene_.Terrain().SampleHeight(e->transform.position.x,e->transform.position.z,ground)){
+  const float half=std::max(0.05f,std::fabs(e->transform.scale.y));
+  e->transform.position.y=ground+half;
+ }
+ return true;
+}
 void Engine::SetScale(EntityId id,Vec3 s){
  if(auto*e=scene_.Find(id)){
   auto safe=[](float v,float previous){if(!std::isfinite(v))return previous;const float sign=std::signbit(v)?-1.0f:1.0f;return sign*std::max(0.001f,std::fabs(v));};
