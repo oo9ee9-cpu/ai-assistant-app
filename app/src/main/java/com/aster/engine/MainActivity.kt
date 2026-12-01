@@ -49,6 +49,7 @@ class MainActivity:Activity(){
  private external fun nativePickEntity(x:Float,y:Float):Int
  private external fun nativeDragGizmoAxis(axis:Int,dx:Float,dy:Float)
  private external fun nativeSetPosition(id:Int,x:Float,y:Float,z:Float)
+ private external fun nativeSnapSelectedToTerrain(gridSize:Float):Boolean
  private external fun nativeSetEntityScript(id:Int,script:String)
  private external fun nativeSetScale(id:Int,x:Float,y:Float,z:Float)
  private external fun nativeSetRotation(id:Int,x:Float,y:Float,z:Float)
@@ -156,6 +157,7 @@ class MainActivity:Activity(){
   top.addView(action("حفر"){nudgeSelectedHeight("الحفر", -1f)})
   top.addView(action("رفع"){nudgeSelectedHeight("الرفع", 1f)})
   top.addView(action("✓ تثبيت"){confirmPlacement()})
+  top.addView(action("إلصاق بالأرضية"){recordUndo();if(nativeSnapSelectedToTerrain(0.5f)){saveProject();glView.requestRender();toast("تم إلصاق العنصر بالشبكة وسطح التضاريس")}else toast("حدد عنصراً صالحاً أولاً")})
   top.addView(action("⛰ تضاريس"){terrainEdit=!terrainEdit;toast(if(terrainEdit)"اسحب على الأرض لتشكيل التضاريس" else "تم إيقاف تعديل التضاريس");glView.requestRender()})
   top.addView(action("الفرشاة"){editTerrainBrush()})
   top.addView(action("تحريك"){gizmo=!gizmo;toast(if(gizmo)"تم تفعيل تحريك المحاور" else "تم تفعيل تدوير الكاميرا")})
@@ -534,6 +536,15 @@ class MainActivity:Activity(){
     materialsByEntity[name]=JSONObject().put("baseColor","#50BFD8").put("metallic",0.0).put("roughness",.72)
     playerEntry=name to id
     rebuildHierarchy()
+   }
+   // Imported GLTF/GLB/OBJ/STL entities receive lightweight transform-sized box bodies in play mode.
+   for((entityName,entityId) in ids){
+    if(modelByEntity.containsKey(entityName)){
+     nativeSetStatic(entityId,false)
+     nativeSetBodyProperties(entityId,1f,.68f,.05f,true)
+     nativeSetVelocity(entityId,0f,0f,0f)
+     componentsByEntity[entityName]?.put("Physics",true)?.put("BoxCollider",true)
+    }
    }
    val cameraTarget=playerEntry.second
    selected=playerEntry.first
