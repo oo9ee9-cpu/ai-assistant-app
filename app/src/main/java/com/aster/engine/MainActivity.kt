@@ -29,7 +29,7 @@ import javax.microedition.khronos.opengles.GL10
 class MainActivity:Activity(){
  companion object{init{System.loadLibrary("aster_engine")}}
  private external fun nativeImportModel(path:String,entityId:Int,autoScale:Boolean):String
- private external fun nativeSetPbrTextures(id:Int,albedo:String,normal:String,roughness:String,ao:String):String
+ private external fun nativeSetPbrTextures(id:Int,albedo:String,normal:String,roughness:String,ao:String,height:String):String
  private external fun nativeSetPbrTiling(id:Int,value:Float)
  private external fun nativeSetAtmosphere(r:Float,g:Float,b:Float,fog:Float,intensity:Float)
  private external fun nativeSetTerrainBrush(x:Float,y:Float,radius:Float,raise:Boolean)
@@ -464,7 +464,7 @@ class MainActivity:Activity(){
       val mat=materialsByEntity[name]?:JSONObject()
       val path={key:String->maps.optString(key,"")}
       glView.queueEvent{
-       val msg=nativeSetPbrTextures(id,path("albedo"),path("normal"),path("roughness"),path("ao"))
+       val msg=nativeSetPbrTextures(id,path("albedo"),path("normal"),path("roughness"),path("ao"),path("height"))
        runOnUiThread{
         if(msg=="تم تطبيق خرائط PBR"){
          recordUndo()
@@ -637,7 +637,7 @@ class MainActivity:Activity(){
   box.addView(section("معاينة الخامات ورفع خامة من الهاتف"))
   val material=materialsByEntity[selected]?:JSONObject()
   val previews=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  val maps=listOf("albedo" to "أساسية","normal" to "طبيعية","roughness" to "خشونة","ao" to "إضاءة")
+  val maps=listOf("albedo" to "أساسية","normal" to "طبيعية","roughness" to "خشونة","ao" to "إضاءة","height" to "ارتفاع")
   maps.forEach{(key,title)->
    val card=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER;setPadding(dp(5),dp(4),dp(5),dp(4));setBackgroundColor(Color.rgb(34,48,64))}
    val swatch=View(this).apply{setBackgroundColor(when(key){"albedo"->Color.rgb(75,145,180);"normal"->Color.rgb(125,85,170);"roughness"->Color.rgb(125,125,125);else->Color.rgb(90,110,85)})}
